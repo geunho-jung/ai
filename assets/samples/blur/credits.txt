@@ -1,0 +1,141 @@
+﻿흐린 사진 맞히기에 사용한 사진 (Open Images V7, CC BY 2.0 https://creativecommons.org/licenses/by/2.0/)
+정사각형으로 자르고 480×480으로 줄인 뒤 사용함. 순서 : 파일 안에서 왼쪽부터
+
+elephant.jpg 1 : flickrfavorites, https://www.flickr.com/photos/38485387@N02/3580809173
+elephant.jpg 2 : Gary Bembridge, https://www.flickr.com/photos/tipsfortravellers/591041265
+elephant.jpg 3 : Theyoungones1994, https://www.flickr.com/photos/theyoungones/4076547394
+zebra.jpg 1 : Rob Enslin, https://www.flickr.com/photos/doos/3808105672
+zebra.jpg 2 : Mario Bollini, https://www.flickr.com/photos/mesaba/3915340809/
+zebra.jpg 3 : darkroomillusions, https://www.flickr.com/photos/21604043@N05/2448342046
+tiger.jpg 1 : Madhu Shesharam, https://www.flickr.com/photos/123509049@N05/14102574682
+tiger.jpg 2 : myth, https://www.flickr.com/photos/nam21/6084238816
+tiger.jpg 3 : Shelley Panzarella, https://www.flickr.com/photos/shelleyp/487560144
+lion.jpg 1 : Sean MacEntee, https://www.flickr.com/photos/smemon/4484142935
+lion.jpg 2 : Steve Collis, https://www.flickr.com/photos/swampa/19816461742
+lion.jpg 3 : Darien Graham-Smith, https://www.flickr.com/photos/dariengs/14113136081
+panda.jpg 1 : tiranno, https://www.flickr.com/photos/tiranno/333760186
+panda.jpg 2 : apium, https://www.flickr.com/photos/apium/5066538544
+panda.jpg 3 : victoria white2010, https://www.flickr.com/photos/victoriawhite/4967513438
+polar_bear.jpg 1 : Roberto Verzo, https://www.flickr.com/photos/verzo/578573803
+polar_bear.jpg 2 : Better Than Bacon, https://www.flickr.com/photos/slurm/1118093174
+polar_bear.jpg 3 : Marit &amp; Toomas Hinnosaar, https://www.flickr.com/photos/hinnosaar/3846973924
+red_panda.jpg 1 : gordon.milligan, https://www.flickr.com/photos/el-milligano/19235743954
+red_panda.jpg 2 : tara m ♥, https://www.flickr.com/photos/taramenne/89557050
+red_panda.jpg 3 : Kabacchi, https://www.flickr.com/photos/kabacchi/4797295343
+koala.jpg 1 : Jack Heywood, https://www.flickr.com/photos/highcountryimaging/8092726705
+koala.jpg 2 : Michael Mayer, https://www.flickr.com/photos/michael_mayer/16386004307
+koala.jpg 3 : jeffowenphotos, https://www.flickr.com/photos/jeffowenphoto/6658707757
+fox.jpg 1 : Gary, https://www.flickr.com/photos/garynorthants/4693753950/
+fox.jpg 2 : Rodney Campbell, https://www.flickr.com/photos/acrylicartist/8155961497
+fox.jpg 3 : Nakae, https://www.flickr.com/photos/nakae/207357059
+rabbit.jpg 1 : Detective Olistico, https://www.flickr.com/photos/75842400@N00/4712941206
+rabbit.jpg 2 : Kathrin Guenther, https://www.flickr.com/photos/kathrin2010/4386095890
+rabbit.jpg 3 : Yuri Levchenko, https://www.flickr.com/photos/i8ipod/9028050858
+hedgehog.jpg 1 : Eljay, https://www.flickr.com/photos/eljay/2113145935
+hedgehog.jpg 2 : Rachel Hinman, https://www.flickr.com/photos/rhinman/3148568758
+hedgehog.jpg 3 : Mi chaela, https://www.flickr.com/photos/128108861@N03/15064593113
+camel.jpg 1 : phileole, https://www.flickr.com/photos/phileole/1268215824
+camel.jpg 2 : ghatamos, https://www.flickr.com/photos/baconizedhameister/8158391613
+camel.jpg 3 : Amateur  Indonesian Photographer, https://www.flickr.com/photos/mochbsetyadi/7082393041
+cat.jpg 1 : jenswanson, https://www.flickr.com/photos/25116144@N02/3143815568
+cat.jpg 2 : Eli Christman, https://www.flickr.com/photos/gammaman/6367529499
+cat.jpg 3 : Tony Beeman, https://www.flickr.com/photos/lbeefus/53204988/
+dog.jpg 1 : Jeff Evans, https://www.flickr.com/photos/joffaboy/2941519904
+dog.jpg 2 : Richard Walker, https://www.flickr.com/photos/richardwalkerphotography/6835651305
+dog.jpg 3 : Yutaka Tsutano, https://www.flickr.com/photos/ivyfield/5915089691
+monkey.jpg 1 : justinmclachlan, https://www.flickr.com/photos/fifteenminutes/14383534532
+monkey.jpg 2 : J P, https://www.flickr.com/photos/nuskyn/5676634507
+monkey.jpg 3 : Dean Franklin, https://www.flickr.com/photos/deanfranklin/77847533
+kangaroo.jpg 1 : Scott Calleja, https://www.flickr.com/photos/scottcalleja/5625731198
+kangaroo.jpg 2 : vbclaudel, https://www.flickr.com/photos/11698645@N06/1849459156
+kangaroo.jpg 3 : Bev Sykes, https://www.flickr.com/photos/basykes/6316667
+penguin.jpg 1 : Maria Meehan, https://www.flickr.com/photos/126722943@N02/14827846176
+penguin.jpg 2 : playlight55, https://www.flickr.com/photos/53330692@N05/4978083715
+penguin.jpg 3 : Dolfingrl, https://www.flickr.com/photos/crazynconfused1981/220622181/
+owl.jpg 1 : tiarescott, https://www.flickr.com/photos/tiarescott/33598782
+owl.jpg 2 : Virginia State Parks, https://www.flickr.com/photos/vastateparksstaff/5761398799
+owl.jpg 3 : Jason Langlois, https://www.flickr.com/photos/ogier300/5922549625
+parrot.jpg 1 : Sheep purple, https://www.flickr.com/photos/sheeppurple/2664905980
+parrot.jpg 2 : HayleyCartwright, https://www.flickr.com/photos/hayeycart/15389274207/
+parrot.jpg 3 : Max Chang, https://www.flickr.com/photos/max_chang/4278867532
+ostrich.jpg 1 : kashiki, https://www.flickr.com/photos/kashiki/526290651
+ostrich.jpg 2 : Kathy, https://www.flickr.com/photos/44603071@N00/901122926
+ostrich.jpg 3 : Jason Langlois, https://www.flickr.com/photos/ogier300/5922550553
+butterfly.jpg 1 : GunnerVV, https://www.flickr.com/photos/44861310@N03/9289033960
+butterfly.jpg 2 : Kate Ter Haar, https://www.flickr.com/photos/katerha/7157441963
+butterfly.jpg 3 : Miltos Gikas, https://www.flickr.com/photos/aries_tottle/3785944295
+ladybug.jpg 1 : Jason Levesque, https://www.flickr.com/photos/xstuntkidx/4003674646
+ladybug.jpg 2 : Blue Diamond Photography, https://www.flickr.com/photos/blue_diamond/6142774281
+ladybug.jpg 3 : Strange Ones, https://www.flickr.com/photos/strangeones/448686221
+jellyfish.jpg 1 : Bob, https://www.flickr.com/photos/23295039@N02/10312180234
+jellyfish.jpg 2 : Geoff Stearns, https://www.flickr.com/photos/tensafefrogs/464895
+jellyfish.jpg 3 : Stacy Blackman, https://www.flickr.com/photos/stacyblackman/4226091446
+starfish.jpg 1 : Chris Lott, https://www.flickr.com/photos/fncll/170985394
+starfish.jpg 2 : Jordan Wan, https://www.flickr.com/photos/jrdan/23198179
+starfish.jpg 3 : Edward Callaghan, https://www.flickr.com/photos/ecallaghan/398654785
+snail.jpg 1 : Bob Peterson, https://www.flickr.com/photos/pondapple/9404889317
+snail.jpg 2 : John D., https://www.flickr.com/photos/macrophile/5341048
+snail.jpg 3 : Robert Agthe, https://www.flickr.com/photos/polarity/18876178109
+frog.jpg 1 : Esin Üstün, https://www.flickr.com/photos/pamas/15360238345
+frog.jpg 2 : mikequozl, https://www.flickr.com/photos/mikequozl/4770895089
+frog.jpg 3 : Mike Fisher, https://www.flickr.com/photos/bfs_man/5235835435/
+strawberry.jpg 1 : brown727, https://www.flickr.com/photos/49357655@N05/5179474279
+strawberry.jpg 2 : Nighthawk_57, https://www.flickr.com/photos/nighthawk57/8696396933
+strawberry.jpg 3 : Guadz Paredes Dela Cruz, https://www.flickr.com/photos/ingga/4268126587
+banana.jpg 1 : Sheila Sund, https://www.flickr.com/photos/sheila_sund/9697790732
+banana.jpg 2 : Joel Penner, https://www.flickr.com/photos/featheredtar/2304915163
+banana.jpg 3 : Yvette  Tan, https://www.flickr.com/photos/glossmania/21355355036
+pineapple.jpg 1 : Breville USA, https://www.flickr.com/photos/breville/8735922214
+pineapple.jpg 2 : Camera Eye Photography, https://www.flickr.com/photos/camera_is_a_mirror_with_memory/16273171042
+pineapple.jpg 3 : Basharat Alam Shah, https://www.flickr.com/photos/shahbasharat/2289346167
+orange.jpg 1 : redazadi, https://www.flickr.com/photos/r4andred/2163980493
+orange.jpg 2 : Roger H. Goun, https://www.flickr.com/photos/sskennel/4581922160/
+orange.jpg 3 : Prem Sichanugrist, https://www.flickr.com/photos/sikachu/4783694624
+lemon.jpg 1 : Emi Yañez, https://www.flickr.com/photos/puntodevista/526560284
+lemon.jpg 2 : Christian Schnettelker, https://www.flickr.com/photos/manoftaste-de/9119141794
+lemon.jpg 3 : Imran Khan, https://www.flickr.com/photos/wiskinator/3196343104
+pizza.jpg 1 : Alan Levine, https://www.flickr.com/photos/cogdog/8690615113
+pizza.jpg 2 : U.S. Department of Agriculture, https://www.flickr.com/photos/usdagov/8456921254
+pizza.jpg 3 : silvershadowkaiphotography, https://www.flickr.com/photos/afteritends/7707894090
+hamburger.jpg 1 : Faruk Ateş, https://www.flickr.com/photos/kurafire/9338236283
+hamburger.jpg 2 : Antti T. Nissinen, https://www.flickr.com/photos/veisto/8281283014
+hamburger.jpg 3 : Armando Aguayo Rivera, https://www.flickr.com/photos/armandoh2o/8128967697
+ice_cream.jpg 1 : SteFou!, https://www.flickr.com/photos/stephen-oung/6080921439/
+ice_cream.jpg 2 : UpSticksNGo Crew, https://www.flickr.com/photos/upsticksngo/19985115658
+ice_cream.jpg 3 : Sarah Stierch, https://www.flickr.com/photos/sarahvain/9719410913
+teddy_bear.jpg 1 : Honou, https://www.flickr.com/photos/honou/8481276853
+teddy_bear.jpg 2 : gildas_f, https://www.flickr.com/photos/kikoz/10075026026
+teddy_bear.jpg 3 : MIKI Yoshihito, https://www.flickr.com/photos/mujitra/8417395662
+camera.jpg 1 : othree, https://www.flickr.com/photos/othree/5107361740
+camera.jpg 2 : Don DeBold, https://www.flickr.com/photos/ddebold/3289854390
+camera.jpg 3 : David Wright, https://www.flickr.com/photos/dhwright/525175281
+soccer_ball.jpg 1 : Smabs Sputzer, https://www.flickr.com/photos/10413717@N08/4755327972
+soccer_ball.jpg 2 : Nuraishah Bazilah Affandi, https://www.flickr.com/photos/gulaley/6598021231
+soccer_ball.jpg 3 : Kevin Gong, https://www.flickr.com/photos/kevinmgong/5021973028
+guitar.jpg 1 : José María Mateos, https://www.flickr.com/photos/rinzewind/29084731
+guitar.jpg 2 : US Embassy Sweden, https://www.flickr.com/photos/usembsweden/8656774285
+guitar.jpg 3 : Clemson, https://www.flickr.com/photos/clemson/1986802987
+airplane.jpg 1 : Mark Harkin, https://www.flickr.com/photos/markyharky/10124080934
+airplane.jpg 2 : Peter Gronemann, https://www.flickr.com/photos/39463459@N08/7544332250/
+airplane.jpg 3 : panhandler1956, https://www.flickr.com/photos/60100280@N05/16337332599
+train.jpg 1 : Carlos Daniel Dobelli, https://www.flickr.com/photos/carlosdob777/11609103446
+train.jpg 2 : Михал Орела, https://www.flickr.com/photos/mihalorel/426680651
+train.jpg 3 : Max Talbot-Minkin, https://www.flickr.com/photos/maxtm/6823667554
+bus.jpg 1 : sv1ambo, https://www.flickr.com/photos/50415738@N04/5094026219
+bus.jpg 2 : Salim Shadid, https://www.flickr.com/photos/shadid/155028047
+bus.jpg 3 : lees bus pics, https://www.flickr.com/photos/leesbuses/14011921774
+lighthouse.jpg 1 : Andrea Schaffer, https://www.flickr.com/photos/aschaf/7618357174
+lighthouse.jpg 2 : Sudhakar S, https://www.flickr.com/photos/jpegs/5233808728
+lighthouse.jpg 3 : Doug Coldwell, https://www.flickr.com/photos/22738816@N07/16087744809
+castle.jpg 1 : David Dawson, https://www.flickr.com/photos/davedawson/257689120
+castle.jpg 2 : Sjors Provoost, https://www.flickr.com/photos/provoost/2252517077
+castle.jpg 3 : Skellig2008, https://www.flickr.com/photos/15546071@N04/3490313568/
+hot_air_balloon.jpg 1 : Pulencio, https://www.flickr.com/photos/pulencio/5444878426/
+hot_air_balloon.jpg 2 : jean-louis Zimmermann, https://www.flickr.com/photos/40911451@N00/190306901
+hot_air_balloon.jpg 3 : yahave, https://www.flickr.com/photos/yahave/67607022/
+taxi.jpg 1 : Austen Squarepants, https://www.flickr.com/photos/swruler/282298277
+taxi.jpg 2 : fscc102599, https://www.flickr.com/photos/joshuapaquin/18227284
+taxi.jpg 3 : Krystal T, https://www.flickr.com/photos/krystalt/7994994877
+ambulance.jpg 1 : Daniel Lobo, https://www.flickr.com/photos/daquellamanera/153961165
+ambulance.jpg 2 : William Mewes, https://www.flickr.com/photos/theghostofgraingertown/5050782613
+ambulance.jpg 3 : Shawn Olah, https://www.flickr.com/photos/statmedevacpennsylvania/7572347336
