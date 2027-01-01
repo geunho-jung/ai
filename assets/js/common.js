@@ -1,4 +1,4 @@
-/* AI 체험 실습 - 공통 함수
+/* AI와 컴퓨터 비전 실습 실습 - 공통 함수
    - 사진 넣기(클릭 · 끌어다 놓기 · 붙여넣기 · 예제)
    - 모델 내려받기(진행률 표시) · ONNX 실행 준비
    - 화면 표시 도우미 */
@@ -58,8 +58,8 @@
     return c;
   };
 
-  const MSG_DECODE = "이 파일은 열 수 없어요. JPG나 PNG 사진을 사용해 주세요. (아이폰 HEIC 사진은 브라우저에서 열리지 않아요)";
-  const MSG_LINK = "인터넷 사진을 바로 가져오지 못했어요. 사진에서 마우스 오른쪽 → '이미지 복사' 후 이 화면에서 Ctrl+V 를 눌러 주세요.";
+  const MSG_DECODE = "열 수 없는 파일입니다. JPG나 PNG 사진을 사용하세요. (아이폰 HEIC 사진은 브라우저에서 열리지 않습니다)";
+  const MSG_LINK = "인터넷 사진을 바로 가져오지 못했습니다. 사진을 마우스 오른쪽 버튼으로 눌러 '이미지 복사'를 선택한 뒤 이 화면에서 Ctrl+V를 누르세요.";
 
   /* 사진 넣는 곳 설정
      opts: { drop, samplesEl, samples:[{src,label}], maxSide, onImage(canvas, info), onError(msg), accept } */
@@ -90,7 +90,7 @@
     const useBlob = (blob, name, kind) => {
       if (!blob.type.startsWith("image/") && !/\.(jpe?g|png|webp|gif|bmp|avif)$/i.test(name || "")) {
         if (/\.hei[cf]$/i.test(name || "")) return fail(MSG_DECODE);
-        return fail("사진 파일이 아니에요. JPG나 PNG 사진을 넣어 주세요.");
+        return fail("사진 파일이 아닙니다. JPG나 PNG 사진을 넣으세요.");
       }
       use(() => AI.blobToCanvas(blob, maxSide), { name: name || "사진", kind });
     };
