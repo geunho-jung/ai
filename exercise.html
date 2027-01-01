@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>운동 횟수 세기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .play { position: relative; margin: 0 auto; border-radius: 8px; overflow: hidden; max-width: 100%; background: #22252a; }
+  .play canvas { display: block; width: 100%; height: auto; }
+  .play .count { position: absolute; left: 14px; top: 12px; min-width: 92px; padding: 6px 16px 8px; border-radius: 14px; background: rgba(34,37,42,.78); color: #fff; text-align: center; font-weight: 800; line-height: 1.1; }
+  .play .count b { display: block; font-size: 50px; font-variant-numeric: tabular-nums; }
+  .play .count span { font-size: 14px; }
+  .play .count.pop b { animation: pop .35s; }
+  @keyframes pop { 0% { transform: scale(1); } 40% { transform: scale(1.35); color: #ffb3a4; } 100% { transform: scale(1); } }
+  #graph { display: block; width: 100%; height: 150px; margin-top: 12px; border-radius: 8px; background: var(--soft); }
+  #vid { position: absolute; width: 2px; height: 2px; opacity: .01; pointer-events: none; left: 0; top: 0; }
+  .vname { font-size: 12.5px; font-weight: 700; color: var(--muted); display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; text-align: center; margin-top: 4px; }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>운동 횟수 세기</h1></header>
+<main class="page">
+  <aside class="side">
+    <section><h2>동영상</h2>
+      <div class="drop" id="drop"><b>동영상 넣기</b>끌어다 놓기 · 클릭</div>
+      <p class="small" style="margin:8px 0 0">아래 네 가지 운동 중 하나를 전신이 보이게 찍은 짧은 동영상이 적합합니다. 운동의 종류는 자동으로 구분합니다.</p>
+      <div class="samples" id="samples"></div>
+      <div class="vname"><span>스쿼트</span><span>팔굽혀펴기</span><span>팔 벌려 뛰기</span><span>런지</span></div>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">예제 동영상을 선택하거나 동영상을 넣으세요</div>
+      <video id="vid" muted playsinline preload="auto"></video>
+      <div id="out" hidden>
+        <div class="play" id="play"><canvas id="view"></canvas><div class="count" id="count"><b id="num">0</b><span id="ang">각도 -</span></div></div>
+        <canvas id="graph"></canvas>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><span class="small hint" id="help"></span><div class="row"><button class="btn ghost" id="pause" type="button">멈추기</button><button class="btn ghost" id="again" type="button">처음부터</button></div></div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">자세 추정</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>동영상의 장면마다 몸의 특징점 33개를 찾고, 세 점을 이어 <b>관절의 각도</b>를 계산하는 기술.</li>
+        <li>각도가 <b>기준선 두 개를 모두 지나면</b> 1회로 계산. 조금 흔들리거나 반만 움직인 동작은 세지 않음.</li>
+        <li>몸의 일부가 가려지거나 화면 밖으로 나가면 각도가 틀릴 수 있음.</li>
+        <li>재활 치료에서 무릎이나 팔을 얼마나 굽히는지 측정할 때에도 같은 방법을 사용.</li>
+        <li>모델 : MediaPipe Pose Landmarker (Google)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script type="module">
+// 몸의 점 → 관절 각도 → 기준선 두 개를 지나면 1회
+const $ = AI.$, err = AI.errorBox($("#err")), loader = AI.loader($("#stage"));
+const video = $("#vid"), view = $("#view"), g = view.getContext("2d"), graph = $("#graph"), gg = graph.getContext("2d");
+// pts : [왼쪽 세 점], [오른쪽 세 점]. 가운데 점의 각도를 잼.  low, high : 기준선.  from : 시작 자세가 큰 각도인지 작은 각도인지
+const KNEE = [[23, 25, 27], [24, 26, 28]], ELBOW = [[11, 13, 15], [12, 14, 16]], ARM = [[23, 11, 15], [24, 12, 16]];
+const KINDS = {
+  squat: { name: "스쿼트", joint: "무릎", pts: KNEE, low: 110, high: 150, start: "high", pick: "mean" },
+  pushup: { name: "팔굽혀펴기", joint: "팔꿈치", pts: ELBOW, low: 105, high: 140, start: "high", pick: "best" },
+  jack: { name: "팔 벌려 뛰기", joint: "겨드랑이", pts: ARM, low: 60, high: 120, start: "low", pick: "mean" },
+  lunge: { name: "런지", joint: "무릎", pts: KNEE, low: 115, high: 150, start: "high", pick: "min" },
+};
+const SAMPLES = ["squat", "pushup", "jack", "lunge"];
+const BONES = [[11, 12], [11, 13], [13, 15], [12, 14], [14, 16], [11, 23], [12, 24], [23, 24], [23, 25], [25, 27], [24, 26], [26, 28], [27, 31], [28, 32]];
+let task = null, kind = "squat", auto = false, S = {}, look = null, stamp = 0, token = 0, lastT = -1, cost = 0, back = 0, tail = 0;
+
+// 운동마다 따로 세어 둠 (내 동영상은 네 가지를 함께 세고, 가장 잘 맞는 운동을 보여 줌)
+function clear() {
+  for (const k in KINDS) S[k] = { count: 0, phase: "", smooth: null, log: [], marks: [] };
+  look = { n: 0, lying: 0, arm: 0, knee: 180, bent: 0, diff: 0 };
+}
+function setKind(k) {
+  kind = k; const K = KINDS[k]; $("#help").textContent = `${K.joint} 각도가 점선 두 개를 모두 지나면 1회`;
+}
+clear(); setKind("squat");
+
+async function load() {
+  if (task) return task;
+  loader.show("AI 모델 불러오는 중", "9MB", 0);
+  const [V, buf] = await Promise.all([import(new URL("lib/mediapipe/vision_bundle.mjs", location.href).href), AI.fetchBuffer("models/mediapipe/pose_landmarker_full.task", (p) => loader.progress(p * 0.9))]);
+  const files = await V.FilesetResolver.forVisionTasks(new URL("lib/mediapipe", location.href).href);
+  const make = (delegate) => V.PoseLandmarker.createFromOptions(files, { baseOptions: { modelAssetBuffer: new Uint8Array(buf.slice(0)), delegate }, runningMode: "VIDEO", numPoses: 1 });
+  try { task = await make("GPU"); } catch (e) { console.warn("GPU를 쓸 수 없어 CPU로 실행", e); task = await make("CPU"); }
+  return task;
+}
+const angle = (a, b, c) => {
+  const u = [a.x - b.x, a.y - b.y], v = [c.x - b.x, c.y - b.y];
+  return (Math.acos(Math.max(-1, Math.min(1, (u[0] * v[0] + u[1] * v[1]) / (Math.hypot(...u) * Math.hypot(...v) + 1e-9)))) * 180) / Math.PI;
+};
+// 내 동영상의 운동 종류 : 몸이 누워 있으면 팔굽혀펴기, 팔만 크게 움직이면 팔 벌려 뛰기, 두 무릎의 각도가 많이 다르면 런지
+function guess(lm) {
+  const W = view.width, H = view.height, P = lm.map((q) => ({ x: q.x * W, y: q.y * H })), L = look;
+  const dx = P[11].x + P[12].x - P[23].x - P[24].x, dy = P[11].y + P[12].y - P[23].y - P[24].y;
+  const k = KNEE.map((t) => angle(...t.map((i) => P[i]))), a = ARM.map((t) => angle(...t.map((i) => P[i])));
+  L.n++; if (Math.abs(dx) > Math.abs(dy)) L.lying++;
+  L.arm = Math.max(L.arm, Math.min(...a)); L.knee = Math.min(L.knee, L.knee * 0.5 + Math.min(...k) * 0.5);
+  if (Math.min(...k) < 125) { L.bent++; L.diff += Math.abs(k[0] - k[1]); }
+  const to = L.lying > L.n * 0.5 ? "pushup" : L.arm > 120 && L.bent < L.n * 0.15 ? "jack" : L.bent && L.diff / L.bent > 16 ? "lunge" : "squat";
+  if (to !== kind) setKind(to);
+}
+function measure(lm, kind) {
+  const K = KINDS[kind], W = view.width, H = view.height, P = lm.map((q) => ({ x: q.x * W, y: q.y * H, v: q.visibility ?? 1 }));
+  const s = K.pts.map((t) => ({ a: angle(...t.map((i) => P[i])), v: Math.min(...t.map((i) => P[i].v)), t })).filter((q) => q.v > 0.2);
+  if (!s.length) return null;
+  s.sort((p, q) => q.v - p.v);
+  if (K.pick === "min") { s.sort((p, q) => p.a - q.a); return { a: s[0].a, t: [s[0].t] }; }
+  if (K.pick === "mean" && s.length === 2 && s[1].v > 0.6) return { a: (s[0].a + s[1].a) / 2, t: s.map((q) => q.t) };
+  return { a: s[0].a, t: [s[0].t] };
+}
+// 기준선 두 개 : 시작 자세 → 반대쪽 기준선 → 다시 시작 자세 = 1회
+function step(k, a, t) {
+  const s = S[k], K = KINDS[k], smooth = (s.smooth = s.smooth == null ? a : s.smooth * 0.4 + a * 0.6);
+  s.log.push([t, smooth]);
+  const home = K.start === "high" ? smooth > K.high : smooth < K.low, far = K.start === "high" ? smooth < K.low : smooth > K.high;
+  if (far) s.phase = "far";
+  else if (home) {
+    if (s.phase === "far") { s.count++; s.marks.push([t, smooth]); if (k !== kind) return void (s.phase = "home"); const c = $("#count"); c.classList.remove("pop"); void c.offsetWidth; c.classList.add("pop"); }
+    s.phase = "home";
+  }
+}
+function drawPose(lm, hit) {
+  const W = view.width, H = view.height, u = Math.max(W, H) / 960, p = (i) => [lm[i].x * W, lm[i].y * H];
+  g.lineCap = "round"; g.strokeStyle = "rgba(255,255,255,.9)"; g.lineWidth = 5 * u;
+  for (const [a, b] of BONES) { g.beginPath(); g.moveTo(...p(a)); g.lineTo(...p(b)); g.stroke(); }
+  for (const t of hit ? hit.t : []) { g.strokeStyle = "#ee6b55"; g.lineWidth = 9 * u; g.beginPath(); t.forEach((i, k) => (k ? g.lineTo(...p(i)) : g.moveTo(...p(i)))); g.stroke(); }
+  for (let i = 11; i < 33; i++) { if (i > 16 && i < 23) continue; g.fillStyle = "#fff"; g.beginPath(); g.arc(...p(i), 5 * u, 0, 7); g.fill(); }
+  for (const t of hit ? hit.t : []) { g.fillStyle = "#ee6b55"; g.beginPath(); g.arc(...p(t[1]), 11 * u, 0, 7); g.fill(); g.strokeStyle = "#fff"; g.lineWidth = 3 * u; g.stroke(); }
+}
+function drawGraph() {
+  const d = Math.min(2, devicePixelRatio || 1), w = graph.clientWidth, h = graph.clientHeight, K = KINDS[kind], { log, marks } = S[kind];
+  graph.width = w * d; graph.height = h * d; gg.scale(d, d);
+  const D = video.duration || 1, X = (t) => 44 + (t / D) * (w - 58), Y = (a) => h - 12 - (Math.max(0, Math.min(180, a)) / 180) * (h - 24);
+  gg.font = `700 12px ${AI.fontFamily}`; gg.textBaseline = "middle"; gg.fillStyle = "#747980"; gg.textAlign = "right";
+  for (const a of [K.low, K.high]) { gg.strokeStyle = "#b9b3a8"; gg.setLineDash([5, 5]); gg.beginPath(); gg.moveTo(44, Y(a)); gg.lineTo(w - 14, Y(a)); gg.stroke(); gg.fillText(a + "°", 38, Y(a)); }
+  gg.setLineDash([]); gg.strokeStyle = "#3b82c4"; gg.lineWidth = 2.5; gg.lineJoin = "round"; gg.beginPath();
+  log.forEach(([t, a], i) => (i ? gg.lineTo(X(t), Y(a)) : gg.moveTo(X(t), Y(a)))); gg.stroke();
+  gg.textAlign = "center";
+  marks.forEach(([t, a], i) => { gg.fillStyle = "#ee6b55"; gg.beginPath(); gg.arc(X(t), Y(a), 9, 0, 7); gg.fill(); gg.fillStyle = "#fff"; gg.fillText(i + 1, X(t), Y(a) + 0.5); });
+}
+function frame() {
+  if (video.currentTime === lastT || video.readyState < 2 || video.seeking) return;
+  // 갑자기 느려져서 장면을 많이 놓쳤으면 그 자리로 되돌아감
+  if (lastT >= 0 && video.currentTime - lastT > 0.35 && back < 3) { back++; video.currentTime = lastT + 0.04; return; }
+  back = 0;
+  lastT = video.currentTime;
+  g.drawImage(video, 0, 0, view.width, view.height);
+  const t0 = performance.now();
+  stamp = Math.max(stamp + 1, Math.round(t0));
+  const r = task.detectForVideo(view, stamp), lm = r.landmarks && r.landmarks[0];
+  const dt = performance.now() - t0; cost = cost ? cost * 0.8 + dt * 0.2 : dt;
+  // 느린 기기에서는 동영상을 천천히 재생해서 장면을 놓치지 않게 함
+  const rate = cost > 160 ? 0.35 : cost > 90 ? 0.6 : 1; if (video.playbackRate !== rate) video.playbackRate = rate;
+  if (lm && auto) guess(lm);
+  let hit = null;
+  if (lm) for (const k of auto ? Object.keys(KINDS) : [kind]) { const m = measure(lm, k); if (m) step(k, m.a, lastT); if (k === kind) hit = m; }
+  if (lm) drawPose(lm, hit);
+  $("#num").textContent = S[kind].count; $("#ang").textContent = hit ? `${KINDS[kind].joint} ${Math.round(S[kind].smooth)}°` : "사람을 찾는 중";
+  drawGraph();
+}
+function status(done) {
+  $("#status").innerHTML = `<span class="pill accent">${KINDS[kind].name} ${S[kind].count}회</span>` + (done ? `<span class="pill">측정 완료</span>` : "") + (cost ? `<span class="pill">한 장면 ${(cost / 1000).toFixed(2)}초</span>` : "");
+}
+async function loop(my) {
+  while (my === token) {
+    if (!video.paused && !video.ended) {
+      try { frame(); } catch (e) { console.error(e); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); return; }
+      status(false);
+    }
+    if (video.ended && lastT >= 0 && video.duration - lastT > 0.5 && tail < 3) { tail++; video.currentTime = lastT + 0.04; try { await video.play(); } catch (e) {} continue; }
+    if (video.ended) { status(true); $("#pause").disabled = true; if (!S[kind].log.length) err.show("사람을 찾지 못했습니다. 전신이 보이는 동영상을 사용하세요."); return; }
+    await AI.nextFrame();
+  }
+}
+async function restart() {
+  const my = ++token;
+  clear(); lastT = -1; back = tail = 0; err.hide();
+  $("#pause").disabled = false; $("#pause").textContent = "멈추기"; $("#num").textContent = 0;
+  video.pause(); video.currentTime = 0;
+  try { await video.play(); } catch (e) { $("#pause").textContent = "재생"; }
+  loop(my);
+}
+async function open(url, k) {
+  token++; err.hide(); video.pause(); AI.toStage();
+  auto = !k; if (k) setKind(k);
+  try {
+    await load();
+    loader.show("동영상 여는 중");
+    video.src = url;
+    await new Promise((ok, no) => { video.onloadeddata = ok; video.onerror = () => no(new Error("video")); video.load(); setTimeout(() => no(new Error("video")), 20000); });
+    video.onerror = null;
+    const r = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+    view.width = Math.round(video.videoWidth * r); view.height = Math.round(video.videoHeight * r);
+    // 첫 실행은 오래 걸리므로 재생하기 전에 한 번 실행해 둠
+    loader.show("AI 준비 중"); await AI.nextFrame(); await AI.sleep(30);
+    g.drawImage(video, 0, 0, view.width, view.height);
+    for (let i = 0; i < 2; i++) { stamp = Math.max(stamp + 1, Math.round(performance.now())); task.detectForVideo(view, stamp); }
+    cost = 0;
+    loader.hide(); $("#empty").hidden = true; $("#out").hidden = false; fit(); await restart();
+  } catch (e) {
+    console.error(e); loader.hide();
+    err.show(e.message === "video" ? "열 수 없는 동영상입니다. MP4 파일을 사용하세요." : "실행 중 오류가 발생했습니다: " + (e.message || e));
+  }
+}
+function fit() {
+  if (!view.width || $("#out").hidden) return;
+  $("#play").style.width = Math.min($("#stage").clientWidth - 32, (Math.max(240, innerHeight * 0.55) * view.width) / view.height) + "px";
+  drawGraph();
+}
+window.addEventListener("resize", fit);
+$("#again").addEventListener("click", restart);
+$("#pause").addEventListener("click", () => { if (video.paused) { video.play(); $("#pause").textContent = "멈추기"; } else { video.pause(); $("#pause").textContent = "재생"; } });
+
+// 예제 · 내 동영상
+for (const s of SAMPLES) {
+  const b = document.createElement("button"); b.type = "button"; b.title = KINDS[s].name; b.dataset.s = s;
+  b.innerHTML = `<img src="assets/samples/exercise/${s}.jpg" alt="${KINDS[s].name}">`;
+  b.addEventListener("click", () => { on(b); open(`assets/samples/exercise/${s}.mp4`, s); });
+  $("#samples").appendChild(b);
+}
+const on = (b) => AI.$$("#samples button").forEach((x) => x.classList.toggle("on", x === b));
+const input = document.createElement("input"); input.type = "file"; input.accept = "video/*"; input.hidden = true; input.id = "file"; document.body.appendChild(input);
+let old = null;
+const useFile = (f) => {
+  if (!f) return;
+  if (!f.type.startsWith("video/") && !/\.(mp4|mov|webm|m4v)$/i.test(f.name)) return err.show("동영상 파일이 아닙니다. MP4 파일을 넣으세요.");
+  if (old) URL.revokeObjectURL(old); old = URL.createObjectURL(f); on(null); open(old);
+};
+input.addEventListener("change", () => { useFile(input.files[0]); input.value = ""; });
+const drop = $("#drop");
+drop.addEventListener("click", () => input.click());
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("over"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("over"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("over"); useFile(e.dataTransfer.files[0]); });
+</script>
+</body>
+</html>

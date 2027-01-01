@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>낙서 맞히기 대결 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  h3.step { margin: 0 0 10px; font-size: 19px; font-weight: 800; }
+  .who { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .who button { border: 2px solid var(--line); background: var(--card); border-radius: 14px; padding: 16px 18px; text-align: left; cursor: pointer; }
+  .who button.on { border-color: var(--accent); background: var(--accent-soft); }
+  .who b { display: block; font-size: 19px; font-weight: 800; }
+  .who span { display: block; font-size: 15px; margin-top: 6px; color: var(--muted); }
+  .rule { margin: 18px 0 0; font-size: 16px; }
+  .center { display: flex; justify-content: center; gap: 8px; margin-top: 20px; flex-wrap: wrap; }
+  .big { padding: 14px 40px; font-size: 18px; }
+  .strip { display: grid; grid-template-columns: repeat(6, 1fr); gap: 10px; margin-top: 22px; }
+  .paper { display: block; width: 100%; aspect-ratio: 1; background: #fff; border: 1.5px solid var(--line); border-radius: 12px; }
+  .score { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; text-align: center; margin-bottom: 14px; }
+  .score div { background: var(--soft); border-radius: 12px; padding: 8px; font-weight: 800; }
+  .score div b { font-size: 26px; margin-left: 8px; font-variant-numeric: tabular-nums; }
+  .score .ai { color: #2b6ca8; } .score .me { color: var(--accent-dark); }
+  .play { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 22px; align-items: center; }
+  .board { position: relative; width: min(100%, 60vh); margin: 0 auto; }
+  .score div { position: relative; } .flag { position: absolute; left: 50%; bottom: -13px; margin-left: -58px; width: 116px; background: #3b82c4; color: #fff; font-weight: 800; font-size: 14px; border-radius: 999px; padding: 3px 0; animation: pop .3s; z-index: 1; }
+  .time { height: 7px; border-radius: 4px; background: var(--soft); margin-top: 8px; overflow: hidden; } .time i { display: block; height: 100%; width: 0; background: var(--accent); }
+  @keyframes pop { 0% { transform: scale(.4); } 70% { transform: scale(1.12); } 100% { transform: scale(1); } }
+  .ask { font-size: 20px; font-weight: 800; margin: 0 0 12px; }
+  .ans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .ans button { border: 1.5px solid var(--line); background: var(--card); border-radius: 12px; padding: 10px 8px; font-weight: 800; font-size: 17px; cursor: pointer; text-align: center; word-break: keep-all; min-height: 84px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; }
+  .ans button:hover:not(:disabled) { border-color: var(--accent); background: var(--accent-soft); }
+  .ans button:disabled { cursor: default; color: var(--text); }
+  .ans button.right { border-color: #2f9e6d; background: #e9f6f0; }
+  .ans button.wrong { border-color: var(--accent); background: var(--accent-soft); }
+  .ans em { font-style: normal; display: flex; gap: 4px; } .ans em:empty { display: none; }
+  .ans em span { font-size: 13px; border-radius: 999px; padding: 2px 9px; background: #22252a; color: #fff; white-space: nowrap; }
+  .ans em span.ai { background: #3b82c4; }
+  .say { min-height: 50px; margin: 12px 0 8px; font-size: 16px; }
+  .end { text-align: center; padding: 10px 0 6px; } .end h3 { font-size: 26px; font-weight: 800; margin: 0 0 6px; }
+  .review { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px; text-align: left; }
+  .review div { font-size: 13.5px; line-height: 1.5; } .review b { display: block; margin-top: 5px; font-size: 15px; }
+  .ok { color: #23805a; } .no { color: var(--accent-dark); }
+  @media (max-width: 720px) {
+    .who { gap: 8px; } .who button { padding: 12px; } .who b { font-size: 17px; } .who span { font-size: 14px; }
+    .strip { grid-template-columns: repeat(3, 1fr); } .play { grid-template-columns: 1fr; gap: 12px; } .board { width: 250px; } .ask { font-size: 18px; margin-bottom: 8px; }
+    .ans button { min-height: 66px; padding: 6px 4px; font-size: 15.5px; } .say { min-height: 0; } .review { grid-template-columns: repeat(2, 1fr); }
+  }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>낙서 맞히기 대결</h1></header>
+<main class="page wide">
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div id="ready">
+        <h3 class="step">상대 선택</h3>
+        <div class="who" id="who">
+          <button class="on" data-m="big" type="button"><b>16만 장으로 학습한 AI</b><span>정답률 99%</span></button>
+          <button data-m="small" type="button"><b>40장으로 학습한 AI</b><span>정답률 49%</span></button>
+        </div>
+        <p class="rule">보기 6개가 먼저 나온 뒤 낙서가 조금씩 그려집니다. 답을 알면 바로 선택하세요. <b>먼저 맞힌 쪽이 1점</b>을 얻습니다.</p>
+        <div class="center"><button class="btn big" id="start" type="button">대결 시작 (5문제)</button></div>
+        <div class="strip" id="strip"></div>
+      </div>
+      <div id="game" hidden>
+        <div class="score"><div class="me">나<b id="s1">0</b></div><span class="small" id="no"></span><div class="ai">AI<b id="s2">0</b><span class="flag" id="flag" hidden>답 선택 완료</span></div></div>
+        <div class="play">
+          <div class="board"><canvas class="paper" id="board" width="640" height="640"></canvas><div class="time"><i id="bar"></i></div></div>
+          <div><p class="ask" id="ask">그려지고 있는 것은?</p><div class="ans" id="ans"></div><p class="say" id="say"></p><button class="btn" id="next" type="button" disabled>다음 문제</button></div>
+        </div>
+      </div>
+      <div id="end" hidden></div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">합성곱 신경망 (CNN)</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>그림에서 짧은 선, 둥근 모양, 모서리 같은 <b>특징</b>을 차례로 찾고, 이를 모아 40종류의 확률을 계산하는 신경망.</li>
+        <li>선이 그려질 때마다 확률을 다시 계산하고, <b>확률이 충분히 높아지면</b> 답을 정함.</li>
+        <li>두 AI의 구조는 같고 <b>학습에 사용한 낙서의 수</b>만 다름. 학습 데이터가 적으면 그림이 조금만 달라져도 틀리기 쉬움.</li>
+        <li>의료에서는 X-ray에서 질병이 의심되는 영상을 고를 때 같은 종류의 신경망을 사용.</li>
+        <li>모델 : 직접 학습시킨 CNN 2개. 낙서 : Google Quick, Draw! (CC BY 4.0)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="lib/ort/ort.wasm.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(async function () {
+  // 낙서(선의 좌표) → 48×48 그림 → 40종류의 확률. 직접 학습시킨 작은 CNN
+  const N = 5, DRAW = 8; // 문제 수, 낙서 하나를 그리는 시간(초)
+  // sure : 이 확률을 넘으면 답을 정함
+  const AIS = { big: { url: "models/doodle/doodle_big.onnx", sure: 0.998 }, small: { url: "models/doodle/doodle_small.onnx", sure: 0.9 } };
+  const $ = AI.$, err = AI.errorBox($("#err")), loader = AI.loader($("#stage"));
+  let who = "big", Q = null, model = null, quiz = [], at = 0, score = [0, 0], hist = [], cur = null, raf = 0;
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+
+  /* ---------- 그리기 : f 는 그린 만큼 (0~1) ---------- */
+  function sketch(ctx, d, f, S, lw, fill) {
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9, sum = 0;
+    const L = d.map(([X, Y]) => { let l = 0; for (let i = 0; i < X.length; i++) { x0 = Math.min(x0, X[i]); x1 = Math.max(x1, X[i]); y0 = Math.min(y0, Y[i]); y1 = Math.max(y1, Y[i]); if (i) l += Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]); } l = l || 1; sum += l; return l; });
+    const k = (S * 0.86) / 255, cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, px = (v) => (v - cx) * k + S / 2, py = (v) => (v - cy) * k + S / 2;
+    let left = f * sum, tip = null;
+    ctx.lineCap = ctx.lineJoin = "round"; ctx.lineWidth = lw; ctx.strokeStyle = fill;
+    for (let s = 0; s < d.length && left > 0; s++) {
+      const [X, Y] = d[s]; ctx.beginPath(); ctx.moveTo(px(X[0]), py(Y[0])); tip = [px(X[0]), py(Y[0])]; let r = left;
+      if (X.length === 1) ctx.lineTo(tip[0] + 0.01, tip[1]);
+      for (let i = 1; i < X.length && r > 0; i++) { const l = Math.hypot(X[i] - X[i - 1], Y[i] - Y[i - 1]) || 1e-6, t = Math.min(1, r / l); tip = [px(X[i - 1] + (X[i] - X[i - 1]) * t), py(Y[i - 1] + (Y[i] - Y[i - 1]) * t)]; ctx.lineTo(...tip); r -= l; }
+      ctx.stroke(); left -= L[s];
+    }
+    return tip;
+  }
+  function paint(c, d, f, pen) {
+    const g = c.getContext("2d"); g.fillStyle = "#fff"; g.fillRect(0, 0, c.width, c.height);
+    const t = sketch(g, d, f, c.width, c.width / 58, "#22252a");
+    if (pen && t && f < 1) { g.fillStyle = "#ee6b55"; g.beginPath(); g.arc(t[0], t[1], c.width / 45, 0, 7); g.fill(); }
+  }
+
+  /* ---------- AI : 지금까지 그려진 그림만 보고 여섯 개의 확률을 계산 ---------- */
+  const tc = document.createElement("canvas"); tc.width = tc.height = 192; const tg = tc.getContext("2d", { willReadFrequently: true });
+  async function think(m, d, f, opts) {
+    tg.fillStyle = "#000"; tg.fillRect(0, 0, 192, 192); sketch(tg, d, f, 192, 8, "#fff");
+    const p = tg.getImageData(0, 0, 192, 192).data, x = new Float32Array(48 * 48);
+    for (let y = 0; y < 192; y++) for (let u = 0; u < 192; u++) x[(y >> 2) * 48 + (u >> 2)] += p[(y * 192 + u) * 4] / 4080;
+    const o = (await m.run({ image: new ort.Tensor("float32", x, [1, 1, 48, 48]) })).logit.data, z = opts.map((k) => o[k]), t = Math.max(...z), e = z.map((v) => Math.exp(v - t)), s = e.reduce((a, b) => a + b);
+    return e.map((v) => v / s);
+  }
+
+  /* ---------- 진행 ---------- */
+  const best = (p) => p.indexOf(Math.max(...p));
+  async function load() { if (!Q) Q = await (await fetch("assets/samples/doodle/quiz.json")).json(); return Q; }
+  async function start() {
+    err.hide();
+    try {
+      loader.show("AI 모델 불러오는 중", "2MB"); await load(); model = await AI.loadModel(AIS[who].url); loader.hide();
+      quiz = shuffle(Q.names.map((_, i) => i)).slice(0, N).map((y) => ({ y, d: Q.items[y][Math.floor(Math.random() * Q.items[y].length)], opts: shuffle([y, ...shuffle(Q.names.map((_, i) => i).filter((i) => i !== y)).slice(0, 5)]) }));
+      at = 0; score = [0, 0]; hist = []; $("#ready").hidden = $("#end").hidden = true; $("#game").hidden = false; AI.toStage(); ask();
+    } catch (e) { console.error(e); loader.hide(); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); }
+  }
+  function ask() {
+    // t 가 -1.5 에서 시작 : 처음 1.5초는 보기를 읽는 시간
+    const q = quiz[at], my = (cur = { q, t: -1.5, me: null, ai: null, last: 0, busy: false, done: false });
+    $("#no").textContent = `${at + 1} / ${N}`; $("#flag").hidden = true; $("#say").textContent = ""; $("#ask").textContent = "그려지고 있는 것은?";
+    $("#next").disabled = true; $("#next").textContent = at === N - 1 ? "결과 보기" : "다음 문제";
+    $("#ans").innerHTML = "";
+    q.opts.forEach((k, i) => { const b = document.createElement("button"); b.type = "button"; b.innerHTML = `${Q.names[k]}<em></em>`; b.addEventListener("click", () => answer(i)); $("#ans").appendChild(b); });
+    let before = performance.now(); cancelAnimationFrame(raf);
+    (function tick(now) {
+      if (cur !== my || my.done) return;
+      // 내가 답한 뒤에는 AI가 답할 때까지 빨리 감음
+      const dt = Math.min(0.1, Math.max(0, ((now || before) - before) / 1000)); before = now || before; if (!my.busy || !my.me) my.t += dt * (my.me ? 5 : 1);
+      const f = Math.max(0, Math.min(1, my.t / DRAW)); paint($("#board"), q.d, f, f > 0); $("#bar").style.width = f * 100 + "%";
+      if (!my.ai && !my.busy && my.t > 1 && my.t - my.last >= 0.25) {
+        my.busy = true; const t = (my.last = my.t);
+        think(model, q.d, f, q.opts).then((p) => { my.busy = false; if (cur !== my) return; const k = best(p); if (p[k] >= AIS[who].sure || f >= 1) { my.ai = { k, t, p: p[k] }; if (!my.me) $("#flag").hidden = false; judge(my); } })
+          .catch((e) => { console.error(e); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); });
+      }
+      raf = requestAnimationFrame(tick);
+    })();
+  }
+  function answer(i) { if (!cur || cur.me || cur.done) return; cur.me = { k: i, t: Math.max(0, cur.t) }; AI.$$("#ans button").forEach((b, j) => { b.disabled = true; if (j === i) AI.$("em", b).innerHTML = "<span>나</span>"; }); judge(cur); }
+  function judge(c) {
+    if (!c.me || !c.ai) return;
+    c.done = true; const y = c.q.opts.indexOf(c.q.y), a = c.me.k === y, b = c.ai.k === y, bs = AI.$$("#ans button"), sec = (t) => t.toFixed(1) + "초";
+    const win = a && (!b || c.me.t <= c.ai.t) ? 0 : b ? 1 : -1; if (win >= 0) score[win]++;
+    hist.push({ ...c, a, b, win }); paint($("#board"), c.q.d, 1); $("#bar").style.width = "100%"; $("#flag").hidden = true;
+    bs[y].classList.add("right"); if (!a) bs[c.me.k].classList.add("wrong");
+    AI.$("em", bs[c.ai.k]).innerHTML += `<span class="ai">AI</span>`;
+    $("#s1").textContent = score[0]; $("#s2").textContent = score[1]; $("#ask").textContent = `정답은 ${Q.names[c.q.y]}`;
+    $("#say").innerHTML = `<b>${win === 0 ? (b ? "AI보다 먼저 맞혔습니다." : "나만 맞혔습니다.") : win === 1 ? (a ? "AI가 먼저 맞혔습니다." : "AI만 맞혔습니다.") : "둘 다 틀렸습니다."}</b><br>나 ${sec(c.me.t)}, AI ${sec(c.ai.t)}`;
+    $("#next").disabled = false;
+  }
+  function next() { if ($("#next").disabled) return; $("#next").disabled = true; at++; if (at < N) { ask(); AI.toStage(); } else finish(); }
+  function finish() {
+    cur = null; const [a, b] = score, E = $("#end"); $("#game").hidden = true; E.hidden = false;
+    E.innerHTML = `<div class="end"><h3>${a > b ? "나의 승리" : a === b ? "무승부" : "AI의 승리"}</h3><div class="score" style="max-width:420px;margin:12px auto"><div class="me">나<b>${a}</b></div><span></span><div class="ai">AI<b>${b}</b></div></div>
+      <div class="center"><button class="btn ghost" id="re" type="button">상대 변경</button><button class="btn" id="go2" type="button">다시 대결</button></div><div class="review"></div></div>`;
+    for (const h of hist) {
+      const d = document.createElement("div"), c = document.createElement("canvas"); c.className = "paper"; c.width = c.height = 260; paint(c, h.q.d, 1); d.append(c);
+      const line = (n, r, ok) => `<span class="${ok ? "ok" : "no"}">${n} : ${Q.names[h.q.opts[r.k]]} (${r.t.toFixed(1)}초)</span>`;
+      d.insertAdjacentHTML("beforeend", `<b>${Q.names[h.q.y]}</b>${line("나", h.me, h.a)}<br>${line("AI", h.ai, h.b)}`); AI.$(".review", E).append(d);
+    }
+    $("#go2").addEventListener("click", start); $("#re").addEventListener("click", () => { E.hidden = true; $("#ready").hidden = false; }); AI.toStage();
+  }
+  AI.$$("#who button").forEach((b) => b.addEventListener("click", () => { AI.$$("#who button").forEach((x) => x.classList.toggle("on", x === b)); who = b.dataset.m; }));
+  $("#start").addEventListener("click", start); $("#next").addEventListener("click", next);
+  // 첫 화면의 낙서 : 차례로 그려지는 모습
+  try {
+    await load(); const pick = shuffle(Q.names.map((_, i) => i)).slice(0, 6), cs = pick.map(() => { const c = document.createElement("canvas"); c.className = "paper"; c.width = c.height = 260; $("#strip").appendChild(c); return c; }), t0 = performance.now();
+    (function run() { const t = (performance.now() - t0) / 1000; cs.forEach((c, i) => paint(c, Q.items[pick[i]][0], Math.max(0, Math.min(1, (t - i * 0.35) / 3)))); if (t < 5.5) requestAnimationFrame(run); })();
+  } catch (e) { console.error(e); err.show("낙서를 불러오지 못했습니다. 페이지를 새로고침하세요."); }
+  // 점검용 : 모든 문제에서 AI의 정답 수와 답한 시간
+  window.__test = async (w, sure) => {
+    const m = await AI.loadModel(AIS[w].url); let n = 0, ok = 0, ts = [], early = 0; sure = sure || AIS[w].sure;
+    for (let y = 0; y < Q.items.length; y++) for (const d of Q.items[y]) { const o = [y, ...shuffle(Q.names.map((_, i) => i).filter((i) => i !== y)).slice(0, 5)]; let t = 1, p; for (; ; t += 0.25) { p = await think(m, d, Math.min(1, t / DRAW), o); if (Math.max(...p) >= sure || t >= DRAW) break; } n++; const g = best(p) === 0; ok += g; ts.push(t); }
+    ts.sort((a, b) => a - b); return { n, ok: ok / n, median: ts[n >> 1], q1: ts[n >> 2], q3: ts[(n * 3) >> 2] };
+  };
+})();
+</script>
+</body>
+</html>

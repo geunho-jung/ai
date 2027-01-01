@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스스로 운전을 익히는 자동차 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .roads { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; }
+  .roads button { padding: 0; border: 2px solid var(--line); border-radius: 11px; overflow: hidden; cursor: pointer; background: #8fbf6f; }
+  .roads button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+  .roads canvas { display: block; width: 100%; aspect-ratio: 5 / 3; }
+  .side .btn + .btn { margin-top: 8px; }
+  .stage { padding: 12px; }
+  #view { display: block; width: 100%; aspect-ratio: 5 / 3; border-radius: 10px; max-height: none; }
+  #view.draw { touch-action: none; cursor: crosshair; }
+  .hud { display: flex; align-items: center; justify-content: space-between; gap: 4px 20px; padding: 2px 6px 10px; flex-wrap: wrap; font-size: 15.5px; font-weight: 700; color: var(--muted); }
+  .hud b { font-size: 26px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .hud i { display: inline-block; width: 30px; height: 4px; border-radius: 2px; background: #f2c21a; vertical-align: middle; margin-right: 8px; }
+  .two { margin-top: 14px; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 14px; }
+  .two .card { margin: 0; } .two h3 { margin: 0 0 8px; } .two h3 small { font-size: 13.5px; color: var(--muted); font-weight: 700; margin-left: 6px; }
+  .two canvas { display: block; width: 100%; height: 236px; } .two p { margin: 10px 0 0; font-size: 15px; line-height: 1.55; }
+  @media (max-width: 720px) {
+    .roads { grid-template-columns: repeat(4, 1fr); } #view { aspect-ratio: 3 / 4.4; } .roads canvas { aspect-ratio: 3 / 4.4; }
+    .two { grid-template-columns: 1fr; } .hud { font-size: 14px; } .hud b { font-size: 22px; }
+  }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>스스로 운전을 익히는 자동차</h1></header>
+<main class="page">
+  <aside class="side">
+    <section>
+      <h2>길 선택</h2>
+      <div class="roads" id="roads"></div>
+      <button class="btn ghost block" id="drawBtn" type="button" style="margin-top:8px">길 직접 그리기</button>
+    </section>
+    <section>
+      <h2>빠르기</h2>
+      <div class="tabs" id="speed">
+        <button data-v="1" class="on" type="button">보통</button>
+        <button data-v="2" type="button">2배</button>
+        <button data-v="10" type="button">10배</button>
+      </div>
+    </section>
+    <section id="ctl" hidden>
+      <button class="btn block" id="go" type="button">멈추기</button>
+      <button class="btn ghost block" id="reset" type="button">처음부터 다시 학습</button>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="hud"><b id="gen">1세대</b><span><i></i>길 끝까지의 거리 (입력)</span></div>
+      <canvas id="view"></canvas>
+    </div>
+    <div class="two">
+      <div class="card"><h3>가장 앞선 자동차의 신경망</h3><canvas id="net"></canvas><p>신경망은 노란 선의 길이를 입력으로 받아 핸들과 속도를 정합니다. 세대마다 신경망을 업데이트하며 학습합니다.</p></div>
+      <div class="card"><h3>한 바퀴를 도는 데 걸린 시간</h3><canvas id="lap"></canvas><p>세대마다 가장 빠른 자동차의 기록입니다. 시간이 줄어들수록 운전을 잘하는 것입니다.</p></div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">신경망과 유전 알고리즘</div><span class="field">머신러닝</span></div>
+      <ul>
+        <li>자동차마다 작은 <b>신경망</b>이 하나씩 있음. 처음에는 무작위 숫자로 채워져 있어 대부분 금방 길을 벗어난다.</li>
+        <li>6대가 모두 멈추면 가장 잘 달린 1등을 고름. 1등의 숫자를 조금씩 다르게 하여 나머지 5대의 <b>신경망을 업데이트</b>한다. 여기까지가 한 세대.</li>
+        <li>그중 더 잘 달리는 자동차가 새로운 1등이 되고, 이 과정을 되풀이하며 학습. 생물의 진화 과정을 본뜬 방법임.</li>
+        <li>언제 핸들을 돌릴지는 사람이 알려 주지 않음. 자동차끼리는 부딪히지 않는다.</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(function () {
+  const $ = AI.$, err = AI.errorBox($("#err")), TALL = matchMedia("(max-width: 720px)").matches;
+  // 길의 좌표는 가로 1000, 세로 600을 Z배로 줄여 사용. 스마트폰에서는 세로로 세움
+  const Z = 0.78, W = Math.round((TALL ? 600 : 1000) * Z), H = Math.round((TALL ? 880 : 600) * Z), RW = 26, POP = 6, SENS = [-1.2, -0.55, 0, 0.55, 1.2], NI = 5, RL = 130, HN = 4;
+  const VMIN = 1.8, VMAX = 5, FPS = 60, COL = ["#ee6b55", "#3b82c4", "#f4f4f2", "#8a5cc2", "#35b3b3", "#ff9a3d"];
+  const ROADS = [
+    [[100, 330], [120, 130], [270, 80], [380, 170], [430, 320], [540, 330], [590, 190], [700, 90], [860, 100], [925, 240], [870, 370], [900, 490], [790, 545], [640, 500], [480, 470], [330, 530], [170, 500]],
+    [[130, 320], [150, 130], [330, 80], [430, 190], [560, 250], [640, 110], [820, 80], [910, 210], [840, 340], [900, 480], [740, 540], [610, 420], [450, 400], [380, 530], [200, 530]],
+    [[110, 180], [260, 80], [420, 140], [540, 260], [660, 140], [820, 80], [930, 220], [840, 330], [700, 330], [730, 450], [880, 470], [820, 550], [560, 520], [420, 400], [290, 340], [240, 460], [120, 500], [80, 340]],
+    [[90, 480], [90, 120], [230, 80], [290, 220], [290, 380], [400, 440], [480, 330], [480, 150], [600, 80], [690, 180], [690, 330], [780, 400], [840, 260], [860, 110], [930, 160], [930, 460], [840, 540], [500, 540], [200, 545]],
+  ].map((r) => r.map(([x, y]) => (TALL ? [(600 - y) * Z, x * 0.88 * Z] : [x * Z, y * Z])));
+
+  /* ---------- 길 ---------- */
+  function curve(K, m = 24) { // 점을 부드럽게 이음
+    const P = [], n = K.length;
+    for (let i = 0; i < n; i++) { const a = K[(i + n - 1) % n], b = K[i], d = K[(i + 1) % n], e = K[(i + 2) % n]; for (let j = 0; j < m; j++) { const t = j / m; P.push([0, 1].map((k) => 0.5 * (2 * b[k] + (d[k] - a[k]) * t + (2 * a[k] - 5 * b[k] + 4 * d[k] - e[k]) * t * t + (3 * b[k] - a[k] - 3 * d[k] + e[k]) * t * t * t))); } }
+    return even(P, 5);
+  }
+  function even(P, gap) { // 닫힌 길을 같은 간격의 점으로 바꿈
+    const L = [0]; P.forEach((p, i) => { const q = P[(i + 1) % P.length]; L.push(L[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); });
+    const N = Math.max(8, Math.round(L[P.length] / gap)), o = []; let i = 0;
+    for (let k = 0; k < N; k++) { const d = (k * L[P.length]) / N; while (L[i + 1] < d) i++; const a = P[i], b = P[(i + 1) % P.length], t = (d - L[i]) / (L[i + 1] - L[i] || 1); o.push([a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t]); }
+    return o;
+  }
+  function fill(P, w, h) { // 길인 픽셀은 1
+    const g = new Uint8Array(w * h);
+    for (const [x, y] of P) for (let b = -RW; b <= RW; b++) { const r = Math.floor(Math.sqrt(RW * RW - b * b)), Y = Math.round(y) + b, x0 = Math.max(0, Math.round(x) - r), x1 = Math.min(w, Math.round(x) + r + 1); if (Y >= 0 && Y < h && x1 > x0) g.fill(1, Y * w + x0, Y * w + x1); }
+    return { P, N: P.length, g, w, h };
+  }
+  function drawRoad(g, P, open) {
+    g.fillStyle = "#8fbf6f"; g.fillRect(0, 0, W, H); g.fillStyle = "#87b868"; for (let i = 0; i < W; i += 60) g.fillRect(i, 0, 30, H);
+    if (!P) return; g.lineJoin = g.lineCap = "round"; g.beginPath(); P.forEach((p, i) => (i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]))); if (!open) g.closePath();
+    g.strokeStyle = "#fff"; g.lineWidth = RW * 2 + 9; g.stroke(); g.strokeStyle = "#565b63"; g.lineWidth = RW * 2; g.stroke(); g.setLineDash([16, 18]); g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 2.5; g.stroke(); g.setLineDash([]);
+    if (open) return; const a = Math.atan2(P[2][1] - P[0][1], P[2][0] - P[0][0]); g.save(); g.translate(P[0][0], P[0][1]); g.rotate(a); for (let i = -4; i < 4; i++) for (let j = 0; j < 2; j++) { g.fillStyle = (i + j) & 1 ? "#fff" : "#22252a"; g.fillRect(18 + j * 6.5, i * 6.5, 6.5, 6.5); } g.restore();
+  }
+
+  /* ---------- 신경망 : 입력 5개(거리), 가운데 4개, 출력 2개(핸들, 속도). 숫자 34개 ---------- */
+  const NW = (NI + 1) * HN + (HN + 1) * 2, gs = () => Math.sqrt(-2 * Math.log(Math.random() + 1e-9)) * Math.cos(6.2832 * Math.random());
+  function think(q) {
+    const w = q.w, h = q.h; let i = 0;
+    for (let j = 0; j < HN; j++) { let s = w[i++]; for (let k = 0; k < NI; k++) s += w[i++] * ((q.s[k] / RL) * 2 - 1); h[j] = Math.tanh(s); }
+    for (let j = 0; j < 2; j++) { let s = w[i++]; for (let k = 0; k < HN; k++) s += w[i++] * h[k]; q.o[j] = Math.tanh(s); }
+  }
+
+  /* ---------- 자동차 한 대 ---------- */
+  function born(w, slot) { // 두 줄로 세 대씩 서서 출발
+    const P = T.P, r = (slot >> 1) * 7, at = (T.N - r) % T.N, p = P[at], n = P[(at + 2) % T.N], a = Math.atan2(n[1] - p[1], n[0] - p[0]), l = slot & 1 ? 11 : -11;
+    return { w, slot, c: COL[slot], h: new Float32Array(HN), o: [0, -1], s: SENS.map(() => 0), x: p[0] - Math.sin(a) * l, y: p[1] + Math.cos(a) * l, a, v: VMIN, at, go: -r, g0: -r, out: 0, end: 0, still: 0, f: 0 };
+  }
+  const onRoad = (T, x, y) => x >= 0 && y >= 0 && x < T.w && y < T.h && T.g[(y | 0) * T.w + (x | 0)] === 1;
+  function ray(T, x, y, a) { const dx = Math.cos(a) * 3, dy = Math.sin(a) * 3; let d = 0; while (d < RL) { x += dx; y += dy; d += 3; if (!onRoad(T, x, y)) break; } return d; }
+  function drive(q) { // 거리를 재고, 신경망으로 핸들과 속도를 정하고, 움직임. 빠를수록 핸들을 조금만 돌릴 수 있음
+    SENS.forEach((s, i) => { q.s[i] = ray(T, q.x, q.y, q.a + s); }); think(q); const want = VMIN + ((q.o[1] + 1) / 2) * (VMAX - VMIN);
+    q.v += Math.max(-0.14, Math.min(0.07, want - q.v)); q.a += q.o[0] * Math.min(0.08, 0.28 / q.v); q.x += Math.cos(q.a) * q.v; q.y += Math.sin(q.a) * q.v;
+    const P = T.P, N = T.N; let b = 0, bd = 1e9; for (let j = -4; j < 9; j++) { const p = P[(q.at + j + N) % N], d = (p[0] - q.x) ** 2 + (p[1] - q.y) ** 2; if (d < bd) { bd = d; b = j; } }
+    q.go += b; q.at = (q.at + b + N) % N; q.still = b > 0 ? 0 : q.still + 1;
+    if (q.go >= N) q.end = tick; else if (!onRoad(T, q.x, q.y) || q.still > 50 || q.go < q.g0 - 8) q.out = tick;
+  }
+
+  /* ---------- 세대교체 ---------- */
+  // log : 세대마다 가장 빠른 한 바퀴(초). 완주한 차가 없으면 0
+  let T = null, cars = [], gen = 1, tick = 0, log = [], on = false, speed = 1, begun = false, phase = 0, wait = 0, top = null, wins = 0, slow = 0;
+  const score = (q) => (q.end ? 2 + 100 / q.end : q.go / T.N + (q.go / Math.max(1, q.out)) * 0.02);
+  function step() { tick++; let live = 0; for (const q of cars) if (!q.out && !q.end) { drive(q); if (!q.out && !q.end) live++; } if (!live) finish(); }
+  function finish() { // 가장 잘 달린 1대를 고름
+    top = cars.reduce((a, b) => (score(b) > score(a) ? b : a)); log.push(top.end / FPS); if (top.end) wins++; else { wins = 0; slow++; } phase = 1; wait = 0;
+  }
+  function next() { // 1등은 그대로, 나머지 5대는 1등의 숫자를 조금씩 바꾸어 만듦. 완주한 뒤에는 점점 조금만 바꿈
+    const a = top.w, cool = Math.pow(0.95, wins); let k = 0;
+    cars = cars.map((q, slot) => {
+      if (slot === top.slot) return born(a, slot); k++; const t = (NI + 1) * HN + (Math.random() < 0.7 ? HN + 1 : 0);
+      if (top.end && Math.random() < 0.5) return born(a.map((v, i) => v + (i >= t && i <= t + HN ? gs() * 0.8 * Math.max(0.35, cool) : 0)), slot); // 출력 한쪽(주로 속도)만 바꿈
+      const r = top.end ? Math.max(0.06, 0.35 * cool) * [0.4, 1, 2.2][k % 3] : (k % 2 ? 1 : 0.4) * (slow > 8 ? 1.5 : 1); return born(a.map((v) => v + (Math.random() < 0.4 ? gs() * r : 0)), slot);
+    });
+    gen++; phase = 0; tick = 0;
+  }
+  function restart() { gen = 1; tick = wins = slow = phase = 0; log = []; top = null; cars = COL.map((c, i) => born(Float32Array.from({ length: NW }, () => gs() * 0.6), i)); }
+  function setRoad(P) { T = fill(P, W, H); const g = bg.getContext("2d"); g.setTransform(DPR, 0, 0, DPR, 0, 0); drawRoad(g, P); restart(); }
+
+  /* ---------- 화면 ---------- */
+  const view = $("#view"), DPR = Math.min(2, Math.max(1, (view.clientWidth * (devicePixelRatio || 1)) / W)), bg = document.createElement("canvas"); view.width = bg.width = Math.round(W * DPR); view.height = bg.height = Math.round(H * DPR);
+  const ctx = view.getContext("2d"), leader = () => { let l = null; for (const q of cars) if (!q.out && !q.end && (!l || q.go > l.go)) l = q; return l; };
+  const box = (g, x, y, w, h, r, f) => { g.fillStyle = f; g.beginPath(); g.roundRect ? g.roundRect(x, y, w, h, r) : g.rect(x, y, w, h); g.fill(); };
+  function car(g, q, al = 1, k = 1.25) {
+    g.save(); g.translate(q.x, q.y); g.rotate(q.a); g.scale(k, k); g.globalAlpha = al; const dark = "rgba(20,30,45,.8)";
+    box(g, -13, -7, 28, 17, 5, "rgba(0,0,0,.28)"); box(g, -14, -8, 28, 16, 5, q.c); box(g, 1, -6, 7, 12, 2, dark); box(g, -10, -5.5, 4, 11, 2, dark); g.fillStyle = "#fff6c8"; g.fillRect(12, -6.5, 2.5, 3.5); g.fillRect(12, 3, 2.5, 3.5); g.restore();
+  }
+  const FOG = COL.map((c) => { // 멈춘 차 : 주변 픽셀과 평균을 낸 흐린 그림
+    const S = 144, R = 4, b = document.createElement("canvas"); b.width = b.height = S; const g = b.getContext("2d"); g.scale(2, 2); car(g, { x: 36, y: 36, a: 0, c }); const D = g.getImageData(0, 0, S, S), d = D.data; let A = new Float32Array(S * S * 4);
+    for (let i = 0; i < A.length; i += 4) { const a = d[i + 3] / 255; for (let k = 0; k < 3; k++) A[i + k] = d[i + k] * a; A[i + 3] = d[i + 3]; }
+    for (const st of [4, S * 4, 4, S * 4]) { const B = new Float32Array(A.length); for (let i = R * st; i < A.length - R * st; i++) { let t = 0; for (let r = -R; r <= R; r++) t += A[i + r * st]; B[i] = t / (2 * R + 1); } A = B; }
+    for (let i = 0; i < A.length; i += 4) { const a = A[i + 3] / 255 || 1; for (let k = 0; k < 3; k++) d[i + k] = A[i + k] / a; d[i + 3] = A[i + 3]; } g.putImageData(D, 0, 0); return b;
+  });
+  const sec = (t) => t.toFixed(1) + "초";
+  function pill(t, y, size) { ctx.font = `800 ${size}px ${AI.fontFamily}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; const w = ctx.measureText(t).width + size * 2; box(ctx, (W - w) / 2, y - size * 1.15, w, size * 2.3, size * 1.15, "rgba(255,255,255,.96)"); ctx.fillStyle = "#22252a"; ctx.fillText(t, W / 2, y + 1); }
+  function draw() {
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(bg, 0, 0); ctx.setTransform(DPR, 0, 0, DPR, 0, 0); const L = leader(), win = phase && speed < 10 ? top : null;
+    for (const q of cars) if (q.out) { // 부딪힌 차는 그 자리에서 흐려지며 멈춤
+      q.f = Math.min(1, q.f + 0.07); if (q === win) continue; if (q.f < 1) car(ctx, q, 1 - q.f); ctx.save(); ctx.globalAlpha = 0.85 * q.f; ctx.translate(q.x, q.y); ctx.rotate(q.a); ctx.drawImage(FOG[q.slot], -36, -36, 72, 72); ctx.restore();
+    }
+    if (L && tick) SENS.forEach((s, i) => { const x = L.x + Math.cos(L.a + s) * L.s[i], y = L.y + Math.sin(L.a + s) * L.s[i]; ctx.strokeStyle = "#ffdf3d"; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(L.x, L.y); ctx.lineTo(x, y); ctx.stroke(); ctx.fillStyle = "#ffdf3d"; ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fill(); });
+    for (const q of cars) if (!q.out && q !== win && q !== L) car(ctx, q); if (L) car(ctx, L);
+    if (win) { // 1등 표시
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(win.x, win.y, 27, 0, 7); ctx.stroke(); car(ctx, win); const t = win.end ? `1등 ${sec(win.end / FPS)}` : "1등"; ctx.font = `800 17px ${AI.fontFamily}`; const w = ctx.measureText(t).width + 22, x = Math.max(w / 2 + 4, Math.min(W - w / 2 - 4, win.x)), y = win.y < 70 ? win.y + 46 : win.y - 46; box(ctx, x - w / 2, y - 15, w, 30, 15, "#ee6b55"); ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle"; ctx.fillText(t, x, y + 1);
+      pill("1등을 바탕으로 신경망을 업데이트합니다", H - 34, TALL ? 19 : 18);
+    }
+    if (!begun) { ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(0, 0, W, H); pill("길을 선택하면 바로 시작합니다", H / 2, TALL ? 24 : 24); }
+    $("#gen").textContent = gen + "세대"; net(L || top || cars[0]);
+  }
+  function fit(c) { const r = Math.min(2, devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * r) || c.height !== Math.round(h * r)) { c.width = Math.round(w * r); c.height = Math.round(h * r); } const g = c.getContext("2d"); g.setTransform(r, 0, 0, r, 0, 0); g.clearRect(0, 0, w, h); return [g, w, h]; }
+  function net(q) { // 거리 5개 -> 신경망 -> 핸들과 속도
+    const [g, w, h] = fit($("#net")), sm = w < 340, lb = sm ? 60 : 70, bar = sm ? w * 0.09 : Math.min(76, w * 0.15), out = sm ? 54 : Math.min(84, w * 0.19), gap = sm ? w * 0.115 : Math.min(66, w * 0.145), X0 = lb + bar + gap + 6, X2 = w - out - gap - 8, X1 = (X0 + X2) / 2, cx = w - out / 2, t0 = 40, mid = t0 + (h - t0) / 2, yi = (i) => t0 + ((i + 0.5) * (h - t0)) / NI, yh = (i) => t0 + ((i + 0.5) * (h - t0)) / HN, yo = (i) => t0 + (h - t0) * (0.33 + i * 0.37); if (!q) return;
+    const text = (t, x, y, c = "#22252a", f = 14, al = "center") => { g.fillStyle = c; g.font = `700 ${f}px ${AI.fontFamily}`; g.textAlign = al; g.textBaseline = "middle"; g.fillText(t, x, y); };
+    text("입력 : 거리", (lb + bar) / 2 + 6, 13, "#747980", 13.5); text("신경망", X1, 13, "#747980", 13.5); text("출력", cx, 13, "#747980", 13.5);
+    for (const x of [lb + bar + gap / 2, X2 + 8 + gap / 2]) { const a = Math.min(15, gap * 0.27); g.strokeStyle = "#ee6b55"; g.lineWidth = 3.5; g.lineCap = g.lineJoin = "round"; g.beginPath(); g.moveTo(x - a, mid); g.lineTo(x + a, mid); g.moveTo(x + a - 7, mid - 7); g.lineTo(x + a, mid); g.lineTo(x + a - 7, mid + 7); g.stroke(); } // 입력 -> 신경망 -> 출력
+    const link = (x0, y0, x1, y1, v) => { const a = Math.min(1, Math.abs(v) / 1.6); g.strokeStyle = `rgba(59,110,170,${0.12 + 0.75 * a})`; g.lineWidth = 0.6 + a * 4; g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+    for (let j = 0; j < HN; j++) for (let k = 0; k < NI; k++) link(X0, yi(k), X1, yh(j), q.w[j * (NI + 1) + 1 + k]);
+    for (let j = 0; j < 2; j++) for (let k = 0; k < HN; k++) link(X1, yh(k), X2, yo(j), q.w[HN * (NI + 1) + j * (HN + 1) + 1 + k]);
+    const dot = (x, y, r) => { g.fillStyle = "#fff"; g.strokeStyle = "#3b6eaa"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.stroke(); };
+    ["왼쪽", "왼쪽 앞", "앞", "오른쪽 앞", "오른쪽"].forEach((t, i) => { text(t, lb - 9, yi(i), "#22252a", sm ? 13 : 14, "right"); box(g, lb, yi(i) - 6, bar, 12, 6, "#eeebe4"); const f = tick ? q.s[i] / RL : 0; if (f > 0) box(g, lb, yi(i) - 6, Math.max(12, bar * Math.min(1, f)), 12, 6, "#f2c21a"); dot(X0, yi(i), 6); });
+    for (let i = 0; i < HN; i++) dot(X1, yh(i), 8); dot(X2, yo(0), 8); dot(X2, yo(1), 8);
+    const R = sm ? 22 : 25; text("핸들", cx, yo(0) - R - 14); text("속도", cx, yo(1) - 16);
+    g.save(); g.translate(cx, yo(0)); g.rotate(q.o[0] * 1.5); g.strokeStyle = "#3d434b"; g.lineWidth = 5; g.beginPath(); g.arc(0, 0, R, 0, 7); g.stroke(); g.lineWidth = 4; g.beginPath(); g.moveTo(-R, 0); g.lineTo(R, 0); g.moveTo(0, 0); g.lineTo(0, R); g.stroke(); g.fillStyle = "#ee6b55"; g.fillRect(-3, -R - 3, 6, 7); g.restore();
+    const bw = out - 3, f = (q.v - VMIN) / (VMAX - VMIN); box(g, cx - bw / 2, yo(1) - 3, bw, 12, 6, "#eeebe4"); if (f > 0.02) box(g, cx - bw / 2, yo(1) - 3, Math.max(12, bw * f), 12, 6, "#2f9e6d"); text("느림", cx - bw / 2 + 11, yo(1) + 21, "#747980", sm ? 11.5 : 12.5); text("빠름", cx + bw / 2 - 11, yo(1) + 21, "#747980", sm ? 11.5 : 12.5);
+  }
+  function charts() {
+    const [g, w, h] = fit($("#lap")), x0 = 40, y0 = h - 28, y1 = 20, n = Math.max(10, log.length), mx = Math.max(20, Math.ceil((Math.max(0, ...log) * 1.08) / 5) * 5), bw = (w - x0 - 6) / n, Y = (v) => y0 - (v / mx) * (y0 - y1), X = (i) => x0 + (i + 0.5) * bw;
+    g.font = `700 13px ${AI.fontFamily}`; g.textBaseline = "middle"; g.lineWidth = 1;
+    for (let v = 0; v <= mx; v += mx > 30 ? 10 : 5) { g.strokeStyle = v ? "#ece9e3" : "#cfcac2"; g.beginPath(); g.moveTo(x0, Y(v)); g.lineTo(w, Y(v)); g.stroke(); g.fillStyle = "#747980"; g.textAlign = "right"; g.fillText(v + "초", x0 - 6, Y(v)); }
+    g.textAlign = "center"; const st = Math.ceil(n / Math.max(4, Math.floor((w - x0) / 44))); for (let i = 0; i < n; i += st) g.fillText(i + 1 + "세대", X(i), y0 + 16);
+    const k = log.findIndex((v) => v), e = k < 0 ? log.length : k, z = log.length - 1;
+    if (e) { g.fillStyle = "#f1efea"; g.fillRect(x0, y1, e * bw, y0 - y1); g.fillStyle = "#747980"; if (e * bw > 60) ["완주한", "차 없음"].forEach((t, i) => g.fillText(t, x0 + (e * bw) / 2, (y0 + y1) / 2 - 9 + i * 18)); }
+    g.strokeStyle = g.fillStyle = "#2f9e6d"; g.lineWidth = 3; g.lineJoin = "round"; g.beginPath(); let up = true; log.forEach((v, i) => { if (!v) return (up = true); up ? g.moveTo(X(i), Y(v)) : g.lineTo(X(i), Y(v)); up = false; }); g.stroke(); log.forEach((v, i) => { if (v) { g.beginPath(); g.arc(X(i), Y(v), Math.min(5, Math.max(2, bw * 0.3)), 0, 7); g.fill(); } });
+    g.fillStyle = "#23805a"; g.font = `800 15px ${AI.fontFamily}`; if (k >= 0) { g.fillText(sec(log[k]), Math.max(x0 + 22, X(k)), Y(log[k]) - 15); if ((z - k) * bw > 60 && log[z]) g.fillText(sec(log[z]), Math.min(w - 22, X(z)), Y(log[z]) - 15); }
+  }
+
+  /* ---------- 진행 : 화면이 느려도 정한 빠르기로 달림 ---------- */
+  let last = 0, debt = 0, going = false;
+  function loop(t) {
+    if (!on) return (going = false); const dt = Math.min(0.1, (t - (last || t)) / 1000); last = t; const t0 = performance.now(); let k = 0;
+    if (phase) { if (!wait) charts(); wait += dt / (speed === 10 ? 0.2 : speed === 2 ? 1.4 : 2); k = 1; if (wait >= 1) { next(); debt = 0; } } // 1등을 보여 주는 동안
+    else { debt += dt * FPS * speed; while (debt >= 1 && !phase && performance.now() - t0 < 24) { step(); debt--; k++; } if (debt > 60) debt = 0; }
+    if (k) draw(); requestAnimationFrame(loop);
+  }
+  function run(v) { on = v; $("#go").textContent = v ? "멈추기" : "계속 학습"; if (v) { begun = true; $("#ctl").hidden = false; last = debt = 0; if (!going) { going = true; requestAnimationFrame(loop); } } }
+  $("#go").addEventListener("click", () => { if (drawing) stopDraw(); run(!on); if (on) AI.toStage(); });
+  $("#reset").addEventListener("click", () => { if (drawing) stopDraw(); restart(); charts(); run(true); AI.toStage(); });
+  AI.$$("#speed button").forEach((b) => b.addEventListener("click", () => { AI.$$("#speed button").forEach((x) => x.classList.toggle("on", x === b)); speed = +b.dataset.v; }));
+  const pick = (i) => { AI.$$("#roads button").forEach((x, j) => x.classList.toggle("on", j === i)); };
+  ROADS.forEach((r, i) => {
+    const b = document.createElement("button"), c = document.createElement("canvas"); b.type = "button"; b.title = `길 ${i + 1}`; b.setAttribute("aria-label", `길 ${i + 1}`); c.width = 300; c.height = Math.round((300 * H) / W); const g = c.getContext("2d"); g.scale(300 / W, 300 / W); drawRoad(g, curve(r)); b.append(c); $("#roads").append(b);
+    b.addEventListener("click", () => { err.hide(); if (drawing) stopDraw(); pick(i); setRoad(curve(ROADS[i])); charts(); run(true); AI.toStage(); });
+  });
+
+  /* ---------- 길 직접 그리기 ---------- */
+  let drawing = false, pts = null;
+  function stopDraw() { drawing = false; pts = null; view.classList.remove("draw"); $("#drawBtn").textContent = "길 직접 그리기"; draw(); }
+  function hint(t) { ctx.setTransform(DPR, 0, 0, DPR, 0, 0); drawRoad(ctx, pts && pts.length > 1 ? pts : null, true); if (t) { ctx.fillStyle = "rgba(255,255,255,.95)"; ctx.font = `800 ${TALL ? 25 : 23}px ${AI.fontFamily}`; ctx.textAlign = "center"; ctx.textBaseline = "middle"; t.forEach((s, i) => ctx.fillText(s, W / 2, H / 2 + (i - (t.length - 1) / 2) * 34)); } }
+  $("#drawBtn").addEventListener("click", () => { if (drawing) return stopDraw(); err.hide(); run(false); drawing = true; view.classList.add("draw"); $("#drawBtn").textContent = "그리기 취소"; hint(["누른 채로 한 바퀴를 그리세요", "손을 떼면 길이 완성됩니다"]); AI.toStage(); });
+  const pos = (e) => { const r = view.getBoundingClientRect(), m = RW + 7; return [Math.max(m, Math.min(W - m, ((e.clientX - r.left) / r.width) * W)), Math.max(m, Math.min(H - m, ((e.clientY - r.top) / r.height) * H))]; };
+  view.addEventListener("pointerdown", (e) => { if (!drawing) return; err.hide(); view.setPointerCapture(e.pointerId); pts = [pos(e)]; hint(); });
+  view.addEventListener("pointermove", (e) => { if (!drawing || !pts) return; const p = pos(e), q = pts[pts.length - 1]; if (Math.hypot(p[0] - q[0], p[1] - q[1]) > 6) { pts.push(p); hint(); } });
+  const up = () => {
+    if (!drawing || !pts) return; const P = smooth(pts); pts = null;
+    if (!P) { hint(["길이 너무 짧습니다", "조금 더 크게 그리세요"]); return; }
+    drawing = false; view.classList.remove("draw"); $("#drawBtn").textContent = "길 직접 그리기"; pick(-1); setRoad(P); charts(); run(true);
+  };
+  view.addEventListener("pointerup", up); view.addEventListener("pointercancel", up);
+  function smooth(a) { // 손으로 그린 선을 고르게 나누고 부드럽게 만듦. 처음과 끝은 이어 줌
+    let L = 0; for (let i = 1; i < a.length; i++) L += Math.hypot(a[i][0] - a[i - 1][0], a[i][1] - a[i - 1][1]); if (L < 550) return null;
+    let P = even(a, 8); for (let k = 0; k < 40; k++) P = P.map((p, i) => { const b = P[(i + P.length - 1) % P.length], c = P[(i + 1) % P.length]; return [(b[0] + 2 * p[0] + c[0]) / 4, (b[1] + 2 * p[1] + c[1]) / 4]; });
+    P = even(P, 5); if (P.length < 100) return null;
+    // 가장 곧은 곳을 출발점으로 정함
+    const N = P.length, ang = (i) => Math.atan2(P[(i + 6) % N][1] - P[i % N][1], P[(i + 6) % N][0] - P[i % N][0]); let bi = 0, bv = 1e9; for (let i = 0; i < N; i++) { let v = 0; for (let j = -4; j < 24; j += 4) { let d = ang(i + j + 4 + N) - ang(i + j + N); d = Math.atan2(Math.sin(d), Math.cos(d)); v += Math.abs(d); } if (v < bv) { bv = v; bi = i; } }
+    return P.slice(bi).concat(P.slice(0, bi));
+  }
+
+  setRoad(curve(ROADS[0])); draw(); charts(); document.fonts && document.fonts.ready.then(() => { if (!on && !drawing) { draw(); charts(); } });
+  addEventListener("resize", () => { if (drawing) return; draw(); charts(); });
+  // 화면을 다른 곳으로 옮기면 잠시 멈춤
+  document.addEventListener("visibilitychange", () => { last = 0; });
+  // 점검용 : 길마다 n번 학습시켜 첫 완주 세대와 한 바퀴 시간을 봄
+  window.__test = (i, n, G) => Array.from({ length: n }, () => { setRoad(curve(ROADS[i])); while (log.length < G) { step(); if (phase && log.length < G) next(); } const k = log.findIndex((v) => v); return { first: k + 1 || 99, lap0: k < 0 ? 0 : log[k], lap1: log[G - 1] }; });
+})();
+</script>
+</body>
+</html>

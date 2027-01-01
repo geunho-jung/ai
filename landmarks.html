@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>얼굴·몸 점 찍기</title>
+<title>얼굴과 자세 인식하기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 <style>
   .lmrow { display: flex; gap: 14px; justify-content: center; align-items: flex-start; }
@@ -20,15 +20,15 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>얼굴·몸 점 찍기</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>얼굴과 자세 인식하기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
-      <h2>찾을 대상</h2>
+      <h2>인식 대상</h2>
       <div class="tabs" id="kind">
-        <button class="on" data-k="face" type="button">얼굴 (점 478개)</button>
-        <button data-k="pose" type="button">몸 (점 33개)</button>
+        <button class="on" data-k="face" type="button">얼굴</button>
+        <button data-k="pose" type="button">자세</button>
       </div>
       <div class="tabs" id="faceStyle" style="margin-top:8px">
         <button class="on" data-s="mesh" type="button">그물망</button>
@@ -39,35 +39,34 @@
       <h2>사진</h2>
       <div id="picker"></div>
     </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">MediaPipe 얼굴 · 자세</div>
-      <span class="field">컴퓨터 비전 · 특징점 찾기</span>
-      <ul>
-        <li>두 단계로 동작해요. ① 먼저 얼굴(또는 사람)이 <b>어디 있는지</b> 찾고, ② 그 부분을 크게 보면서 <b>점</b>을 찍어요.</li>
-        <li><b>얼굴</b>: 점 478개. 점들의 위치로 웃음 · 입 벌림 · 눈 감음 같은 <b>표정 52가지</b>를 숫자로 계산해요.</li>
-        <li><b>몸</b>: 어깨 · 팔꿈치 · 무릎 등 관절 33개. 점 3개로 관절의 각도를 계산할 수 있어요.</li>
-        <li>쓰이는 곳: 운동 자세 코칭, 재활 치료, 카메라 얼굴 필터</li>
-        <li>만든 곳: Google</li>
-      </ul>
-    </section>
   </aside>
 
   <section class="main">
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
       <div class="status" id="status"></div>
-      <div class="empty" id="empty">예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <div class="lmrow">
         <canvas class="view" id="view" hidden></canvas>
         <div id="zoomBox" hidden><canvas id="zoom"></canvas><div class="small">얼굴 확대</div></div>
       </div>
       <div class="meters" id="meters"></div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">특징점 검출</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>눈꼬리, 입꼬리, 어깨, 무릎 같은 <b>특징점의 좌표</b>를 찾는 기술. 얼굴이나 사람의 위치를 먼저 찾고, 그 부분을 확대하여 좌표를 계산하는 두 단계 방식임.</li>
+        <li><b>얼굴</b> : 특징점 478개. 웃음, 입 벌림, 눈 감음 같은 표정을 숫자로 나타낼 수 있음.</li>
+        <li><b>자세</b> : 특징점 33개. 세 점을 이으면 관절의 각도를 계산할 수 있음.</li>
+        <li>카메라의 얼굴 필터와 운동 자세 교정에 사용. 의료에서는 얼굴 마비의 정도나 재활 환자의 자세를 측정할 때 사용.</li>
+        <li>모델 : MediaPipe Face Landmarker, Pose Landmarker (Google)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script type="module">
 import { FilesetResolver, FaceLandmarker, PoseLandmarker, DrawingUtils } from "./lib/mediapipe/vision_bundle.mjs";
 
@@ -83,10 +82,10 @@ const MODELS = {
   pose: { file: "pose_landmarker_full.task", url: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_full/float16/1/pose_landmarker_full.task", mb: 9 },
 };
 const SAMPLE_LIST = [
-  { src: "assets/samples/landmarks/office.jpg", label: "회사원" },
-  { src: "assets/samples/landmarks/camera.jpg", label: "카메라 든 사람" },
-  { src: "assets/samples/landmarks/ski.jpg", label: "스키 (전신)" },
-  { src: "assets/samples/landmarks/skate.jpg", label: "인라인스케이트 (전신)" },
+      { src: "assets/samples/landmarks/smile.jpg", label: "웃는 얼굴" },
+      { src: "assets/samples/landmarks/surprise.jpg", label: "놀란 얼굴" },
+      { src: "assets/samples/landmarks/yoga.jpg", label: "요가" },
+      { src: "assets/samples/landmarks/dance.jpg", label: "춤" },
 ];
 const SAMPLES = { face: SAMPLE_LIST, pose: SAMPLE_LIST };
 let fileset = null, kind = "face", style = "mesh", src = null;
@@ -222,12 +221,12 @@ function drawResult(img, res) {
     if (ps[0]) {
       const lm = ps[0];
       info.push(["팔꿈치 각도 ①", angle(lm[11], lm[13], lm[15]) + "°"], ["팔꿈치 각도 ②", angle(lm[12], lm[14], lm[16]) + "°"]);
-      info.push(["두 손을 들었나요?", lm[15].y < lm[0].y && lm[16].y < lm[0].y ? "네!" : "아니요"]);
+      info.push(["두 손 들기", lm[15].y < lm[0].y && lm[16].y < lm[0].y ? "예" : "아니요"]);
     }
   }
   meters(info);
   if (kind === "face" && !(res.faceLandmarks || []).length)
-    $("#meters").insertAdjacentHTML("beforeend", `<p class="small" style="grid-column:1/-1;margin:0">얼굴을 찾지 못했어요. 옆모습이거나 얼굴이 아주 작으면 찾기 어려워요.</p>`);
+    $("#meters").insertAdjacentHTML("beforeend", `<p class="small" style="grid-column:1/-1;margin:0">얼굴을 찾지 못했습니다. 옆모습이거나 얼굴이 작으면 인식하기 어렵습니다.</p>`);
   $("#empty").hidden = true; view.hidden = false;
 }
 
@@ -241,15 +240,16 @@ async function runImage() {
     if (kind === "face" && !(res.faceLandmarks || []).length) res = await faceFromBody(t, src);
     const ms = performance.now() - t0;
     drawResult(src, res);
-    $("#status").innerHTML = `<span class="pill">${Math.round(ms)}ms</span>`;
+    const found = ((kind === "face" ? res.faceLandmarks : res.landmarks) || []).length;
+    $("#status").innerHTML = (found ? `<span class="pill accent">${kind === "face" ? "얼굴 특징점 478개" : "자세 특징점 33개"}</span>` : "") + `<span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
   } catch (e) {
     console.error(e); loader.hide();
-    err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+    err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
   }
 }
 
 /* 사진 넣기 · 대상 바꾸기 */
-const onImage = async (c) => { src = c; await runImage(); };
+const onImage = async (c) => { src = c; AI.toStage(); await runImage(); };
 AI.setupPicker({ drop: $("#drop"), maxSide: 1280, onImage, onError: (m) => err.show(m) });
 const setSamples = () => AI.setupPicker({ drop: null, paste: false, samplesEl: $("#samples"), maxSide: 1280, samples: SAMPLES[kind], onImage, onError: (m) => err.show(m) });
 setSamples();

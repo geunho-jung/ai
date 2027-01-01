@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진을 명화로 바꾸기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .arts { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+  .arts button { padding: 0; border: 2px solid transparent; border-radius: 9px; overflow: hidden; cursor: pointer; background: var(--soft); aspect-ratio: 1; }
+  .arts button:hover, .arts button.on { border-color: var(--accent); }
+  .arts img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .artname { margin: 8px 0 0; font-size: 14px; font-weight: 700; }
+  .artname small { color: var(--muted); font-weight: 400; font-size: 13.5px; }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진을 명화로 바꾸기</h1></header>
+<main class="page">
+  <aside class="side">
+    <section><h2>사진</h2><div id="picker"></div></section>
+    <section><h2>그림</h2>
+      <div class="arts" id="arts"></div>
+      <p class="artname" id="artName"></p>
+      <button class="btn ghost block" id="own" type="button" style="margin-top:10px">다른 그림 넣기</button>
+    </section>
+    <section><h2>조절</h2>
+      <div class="ctrl"><label>강도 <b id="powV">100%</b></label><input type="range" id="pow" min="0" max="100" step="5" value="100"><div class="ends"><span>사진에 가깝게</span><span>그림에 가깝게</span></div></div>
+      <div class="ctrl"><label>붓 자국</label><div class="tabs" id="brush" style="margin-top:6px"><button data-l="400" type="button">크게</button><button class="on" data-l="640" type="button">보통</button><button data-l="960" type="button">작게</button></div></div>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
+      <div id="out" hidden>
+        <div id="cmp"></div>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><span class="small hint">가운데 막대를 움직여 비교할 수 있습니다.</span><button class="btn ghost" id="save" type="button">결과 저장</button></div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">스타일 변환</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>사진의 <b>모양</b>은 그대로 두고 그림의 <b>색과 붓 자국</b>을 입히는 기술.</li>
+        <li>그림의 특징을 숫자 100개로 줄여 사진에 적용함. 학습할 때 보지 못한 그림도 바로 사용할 수 있는 이유임.</li>
+        <li>예제는 화가가 세상을 떠난 지 70년이 넘어 누구나 사용할 수 있는 그림임. <b>지금 활동하는 작가의 그림은 허락이 필요함</b>.</li>
+        <li>의료에서는 병원마다 조금씩 다른 조직 사진의 염색 색을 맞출 때 비슷한 기술을 사용.</li>
+        <li>모델 : Magenta Arbitrary Style Transfer (Google)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="lib/ort/ort.wasm.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(async function () {
+  // Magenta arbitrary image stylization : ① 그림 → 숫자 100개 ② 사진 + 숫자 100개 → 결과
+  const M1 = "models/style/st_prediction.onnx", M2 = "models/style/st_transfer.onnx";
+  const ARTS = [
+    { id: "star", name: "별이 빛나는 밤", by: "빈센트 반 고흐, 1889" },
+    { id: "wave", name: "가나가와의 큰 파도", by: "가쓰시카 호쿠사이, 1831년 무렵" },
+    { id: "scream", name: "절규", by: "에드바르 뭉크, 1893" },
+    { id: "kand", name: "구성 7", by: "바실리 칸딘스키, 1913" },
+    { id: "seurat", name: "그라블린의 바다", by: "조르주 쇠라, 1890" },
+    { id: "monet", name: "앙티브의 정원사 집", by: "클로드 모네, 1888" },
+    { id: "cafe", name: "밤의 카페", by: "빈센트 반 고흐, 1888" },
+    { id: "wheat", name: "사이프러스가 있는 밀밭", by: "빈센트 반 고흐, 1889" },
+  ];
+  const $ = AI.$;
+  $("#picker").innerHTML = AI.pickerHTML();
+  const err = AI.errorBox($("#err")), loader = AI.loader($("#stage")), cmp = AI.compare($("#cmp"));
+  let src = null, art = null, L = 640, input = null, out = null, selfVec = null, busy = false, again = false;
+
+  const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  function toTensor(c) {
+    const w = c.width, h = c.height, d = c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, x = new Float32Array(3 * w * h);
+    for (let i = 0; i < w * h; i++) for (let k = 0; k < 3; k++) x[i * 3 + k] = d[i * 4 + k] / 255;
+    return new ort.Tensor("float32", x, [1, h, w, 3]);
+  }
+  // 그림 가운데를 정사각형으로 잘라 256으로 줄인 뒤 숫자 100개로 바꿈
+  async function vec(m, c) {
+    const s = Math.min(c.width, c.height), q = makeCanvas(256, 256), g = q.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high"; g.drawImage(c, (c.width - s) / 2, (c.height - s) / 2, s, s, 0, 0, 256, 256);
+    return (await m.run({ [m.inputNames[0]]: toTensor(q) }))[m.outputNames[0]].data;
+  }
+  async function run() {
+    if (!src || !art) return;
+    if (busy) { again = true; return; }
+    busy = true; err.hide();
+    try {
+      loader.show("AI 모델 불러오는 중", "10MB", 0);
+      const m1 = await AI.loadModel(M1, (p) => loader.progress(p * 0.9)), m2 = await AI.loadModel(M2, (p) => loader.progress(0.9 + p * 0.1));
+      loader.show("화풍을 적용하는 중");
+      await AI.nextFrame(); await AI.sleep(20);
+      const r = Math.min(1, L / Math.max(src.width, src.height));
+      const w = Math.max(64, Math.round((src.width * r) / 4) * 4), h = Math.max(64, Math.round((src.height * r) / 4) * 4);
+      input = makeCanvas(w, h);
+      const g = input.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high"; g.drawImage(src, 0, 0, w, h);
+      const t0 = performance.now();
+      if (!art.canvas) art.canvas = await AI.urlToCanvas(`assets/style/${art.id}.jpg`, 1024);
+      if (!art.vec) art.vec = await vec(m1, art.canvas);
+      if (!selfVec) selfVec = await vec(m1, src);
+      // 강도 : 그림의 숫자와 사진 자신의 숫자를 섞음
+      const a = +$("#pow").value / 100, v = new Float32Array(100);
+      for (let i = 0; i < 100; i++) v[i] = a * art.vec[i] + (1 - a) * selfVec[i];
+      const f = {}; for (const n of m2.inputNames) f[n] = /content/.test(n) ? toTensor(input) : new ort.Tensor("float32", v, [1, 1, 1, 100]);
+      const res = (await m2.run(f))[m2.outputNames[0]], ms = performance.now() - t0;
+      const [, H, W] = res.dims, y = res.data;
+      out = makeCanvas(W, H);
+      const og = out.getContext("2d"), oi = og.createImageData(W, H), px = toBytes(input);
+      // 강도가 낮을 때는 원본이 그대로 보이도록 끝부분에서 원본을 섞음
+      const b = Math.min(1, a / 0.8);
+      for (let i = 0; i < W * H; i++) { for (let k = 0; k < 3; k++) oi.data[i * 4 + k] = y[i * 3 + k] * 255 * b + px[i * 4 + k] * (1 - b); oi.data[i * 4 + 3] = 255; }
+      og.putImageData(oi, 0, 0);
+      loader.hide(); $("#empty").hidden = true; $("#out").hidden = false; show();
+      $("#status").innerHTML = `<span class="pill accent">${art.name}</span><span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
+    } catch (e) {
+      console.error(e); loader.hide();
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
+    }
+    busy = false;
+    if (again) { again = false; run(); }
+  }
+  const toBytes = (c) => c.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, c.width, c.height).data;
+  function show() { if (out) cmp.set(input, out, "원본", art.name); }
+
+  // 그림 고르기
+  function pick(a, btn) {
+    art = a;
+    AI.$$("#arts button").forEach((b) => b.classList.toggle("on", b === btn));
+    $("#artName").innerHTML = ""; $("#artName").append(a.name + " ");
+    if (a.by) { const s = document.createElement("small"); s.textContent = a.by; $("#artName").append(s); }
+  }
+  for (const a of ARTS) {
+    const b = document.createElement("button"); b.type = "button"; b.title = a.name;
+    b.innerHTML = `<img src="assets/style/${a.id}.jpg" alt="${a.name}">`;
+    b.addEventListener("click", () => { pick(a, b); if (src) AI.toStage(); run(); });
+    $("#arts").appendChild(b);
+  }
+  pick(ARTS[0], $("#arts button"));
+  const file = document.createElement("input"); file.type = "file"; file.accept = "image/*"; file.hidden = true; file.id = "ownFile"; document.body.appendChild(file);
+  $("#own").addEventListener("click", () => file.click());
+  file.addEventListener("change", async () => {
+    const f = file.files[0]; file.value = "";
+    if (!f) return;
+    try { pick({ name: "추가한 그림", canvas: await AI.blobToCanvas(f, 1024) }, null); run(); }
+    catch (e) { err.show("열 수 없는 파일입니다. JPG나 PNG 파일을 사용하세요."); }
+  });
+
+  $("#pow").addEventListener("input", () => { $("#powV").textContent = $("#pow").value + "%"; });
+  $("#pow").addEventListener("change", run);
+  AI.$$("#brush button").forEach((b) => b.addEventListener("click", () => {
+    AI.$$("#brush button").forEach((x) => x.classList.toggle("on", x === b)); L = +b.dataset.l; run();
+  }));
+  $("#save").addEventListener("click", () => out && AI.download(out, "AI_그림.png"));
+  window.addEventListener("resize", show);
+
+  AI.setupPicker({
+    drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1280,
+    samples: [
+      { src: "assets/samples/style/castle.jpg", label: "산 위의 성" },
+      { src: "assets/samples/style/cat.jpg", label: "고양이" },
+      { src: "assets/samples/style/phonebox.jpg", label: "빨간 전화 부스" },
+      { src: "assets/samples/style/windmill.jpg", label: "풍차" },
+    ],
+    onImage: async (c) => { src = c; selfVec = null; AI.toStage(); await run(); },
+    onError: (m) => err.show(m),
+  });
+})();
+</script>
+</body>
+</html>

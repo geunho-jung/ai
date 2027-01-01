@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CT 영상을 3D로 보기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .duo { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+  .pane { position: relative; background: #17191d; border-radius: 10px; overflow: hidden; height: min(66vh, 600px); min-height: 360px; }
+  .pane canvas { display: block; }
+  #three canvas { width: 100% !important; height: 100% !important; touch-action: none; cursor: grab; }
+  #three canvas:active { cursor: grabbing; }
+  .sl { display: grid; grid-template-rows: 1fr auto; }
+  .sl .box { position: relative; min-height: 0; display: grid; place-items: center; }
+  #slice { max-width: 100%; max-height: 100%; cursor: pointer; }
+  .cap { position: absolute; left: 12px; top: 10px; color: #d9dbe0; font-size: 13px; font-weight: 700; pointer-events: none; }
+  .side-l, .side-r { position: absolute; top: 50%; color: #9a9ea6; font-size: 12.5px; font-weight: 700; }
+  .side-l { left: 8px; } .side-r { right: 8px; }
+  .zbar { padding: 6px 16px 14px; }
+  .zbar input { width: 100%; height: 30px; accent-color: var(--accent); }
+  .zbar div { display: flex; justify-content: space-between; color: #9a9ea6; font-size: 12.5px; }
+  @media (max-width: 720px) { .duo { grid-template-columns: 1fr; } .pane { height: 380px; min-height: 0; } .sl { height: 340px; } }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>CT 영상을 3D로 보기</h1></header>
+<main class="page wide">
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="duo">
+        <div class="pane sl"><div class="box"><canvas id="slice"></canvas><span class="cap">CT 단면 : 장기를 선택하세요</span><span class="side-l">오른쪽</span><span class="side-r">왼쪽</span></div>
+          <div class="zbar"><input type="range" id="z" min="0" max="10" value="5" aria-label="단면의 높이"><div><span>골반</span><span>목</span></div></div></div>
+        <div class="pane" id="three"><span class="cap">3D : 드래그로 회전, 휠이나 두 손가락으로 확대</span></div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">의료영상 분할</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>CT는 몸을 얇은 단면으로 나누어 찍은 영상. 단면마다 <b>장기의 영역을 구분하고 차례로 쌓으면</b> 입체가 됨.</li>
+        <li>장기의 영역은 영상 분할 AI가 먼저 찾고, <b>의사가 확인하여 고침</b>. AI만으로는 경계가 틀릴 수 있음.</li>
+        <li>수술할 부위를 미리 살펴보거나 장기의 크기를 측정할 때 사용.</li>
+        <li>영상 : 연구용으로 공개된 CT (TotalSegmentator, CC BY 4.0)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script type="module">
+// CT 단면 묶음(slices.jpg) + 장기 표시(masks.png) + 장기 표면(organs.bin)
+const $ = AI.$, err = AI.errorBox($("#err")), loader = AI.loader($("#stage")), D = "assets/ct/";
+const INFO = {
+  "폐": "산소를 받아들이고 이산화탄소를 내보내는 기관. 공기가 들어 있어 CT에서 검게 보임", "심장": "온몸으로 혈액을 보내는 기관", "간": "영양분을 저장하고 해로운 물질을 분해하는 기관",
+  "위": "음식물을 섞고 소화하는 기관", "비장": "오래된 적혈구를 제거하는 기관", "췌장": "소화액과 인슐린을 만드는 기관. 위의 뒤쪽에 위치", "콩팥": "혈액을 걸러 소변을 만드는 기관. 좌우에 하나씩 위치",
+  "소장": "영양분을 흡수하는 기관. 소화기관 중 가장 긴 부분", "대장": "수분을 흡수하고 대변을 만드는 기관", "방광": "소변을 저장하는 기관", "대동맥": "심장에서 나오는 가장 굵은 혈관", "뼈": "몸을 지지하고 장기를 보호. CT에서 가장 밝게 보임",
+};
+const SIZE = ["폐", "심장", "간", "비장", "콩팥"]; // 크기를 함께 보여 줄 장기 (이 CT에서 전체가 보이는 것)
+try {
+  loader.show("CT 불러오는 중", "6MB", 0);
+  const p = [0, 0, 0, 0], tick = (i) => (v) => { p[i] = v; loader.progress(p[0] * 0.1 + p[1] * 0.45 + p[2] * 0.4 + p[3] * 0.05); };
+  const [T, info, sBuf, oBuf, mBuf] = await Promise.all([import(new URL("lib/three/three.bundle.mjs", location.href).href), fetch(D + "ct.json").then((r) => r.json()),
+    AI.fetchBuffer(D + "slices.jpg", tick(1)), AI.fetchBuffer(D + "organs.bin", tick(2)), AI.fetchBuffer(D + "masks.png", tick(3))]);
+  loader.show("3D 만드는 중"); await AI.nextFrame();
+  const [sImg, mImg] = await Promise.all([sBuf, mBuf].map((b, i) => createImageBitmap(new Blob([b], { type: i ? "image/png" : "image/jpeg" }), { colorSpaceConversion: "none" })));
+  const { n, cols, w, h, organs } = info;
+  let picked = -1, dist = 10.7;
+
+  /* ---------- 3D ---------- */
+  const box = $("#three"), scene = new T.Scene(), cam = new T.PerspectiveCamera(32, 1, 0.1, 100);
+  const ren = new T.WebGLRenderer({ antialias: true, alpha: true }); ren.setPixelRatio(Math.min(2, devicePixelRatio || 1)); ren.localClippingEnabled = true; box.prepend(ren.domElement);
+  scene.add(new T.HemisphereLight(0xffffff, 0x8a8f99, 2.1)); const sun = new T.DirectionalLight(0xffffff, 1.9); cam.add(sun); sun.position.set(1.5, 2, 3); scene.add(cam);
+  const plane = new T.Plane(); plane.normal.set(0, -1, 0);
+  const meshes = organs.map((o) => {
+    const q = new Int16Array(oBuf, o.vo, o.vn * 3), v = new Float32Array(o.vn * 3); for (let i = 0; i < v.length; i++) v[i] = (q[i] / 32767) * 6;
+    const g = new T.BufferGeometry(); g.setAttribute("position", new T.BufferAttribute(v, 3)); g.setIndex(new T.BufferAttribute(new Uint32Array(oBuf, o.io, o.it * 3), 1)); g.computeVertexNormals();
+    const lung = o.name === "폐";
+    const m = new T.Mesh(g, new T.MeshStandardMaterial({ color: o.color, roughness: 0.55, metalness: 0, side: T.DoubleSide, clippingPlanes: [plane], transparent: lung, opacity: lung ? 0.45 : 1, depthWrite: !lung }));
+    if (lung) m.renderOrder = 2; scene.add(m); return m;
+  });
+  const zOf = (i) => info.z0 + i * info.dz, mid = (zOf(0) + zOf(n - 1)) / 2;
+  const pc = document.createElement("canvas"); pc.width = w; pc.height = h; const pg = pc.getContext("2d", { willReadFrequently: true });
+  const tex = new T.CanvasTexture(pc); tex.colorSpace = T.SRGBColorSpace;
+  const sheet = new T.Mesh(new T.PlaneGeometry(info.px[1] - info.px[0], info.pz[1] - info.pz[0]), new T.MeshBasicMaterial({ map: tex, side: T.DoubleSide, transparent: true, alphaTest: 0.02 }));
+  sheet.rotation.x = -Math.PI / 2; sheet.position.set((info.px[0] + info.px[1]) / 2, 0, (info.pz[0] + info.pz[1]) / 2); // 사진의 위쪽 = 배 쪽
+  sheet.scale.y = -1; scene.add(sheet);
+  const ctl = new T.OrbitControls(cam, ren.domElement); ctl.target.set(0, mid, 0); ctl.enablePan = false; ctl.minDistance = 4; ctl.maxDistance = 22; ctl.enableDamping = true;
+  cam.position.set(0, mid + 7.3, 7.8); // 거리 10.7
+  // 단면 위쪽은 잘라 내고, 자른 면이 보이게 위에서 내려다봄
+  const size = () => { const W = box.clientWidth, H = box.clientHeight; cam.aspect = W / H; cam.updateProjectionMatrix(); ren.setSize(W, H, false); };
+  size(); new ResizeObserver(size).observe(box);
+  let seen = true; new IntersectionObserver((e) => { seen = e[0].isIntersecting; }).observe(box);
+  (function spin() { requestAnimationFrame(spin); if (!seen) return; ctl.update(); ren.render(scene, cam); })();
+
+  /* ---------- 단면 ---------- */
+  const sl = $("#slice"), sg = sl.getContext("2d"), mc = document.createElement("canvas"); sl.width = w * 2; sl.height = h * 2; mc.width = w; mc.height = h;
+  const mg = mc.getContext("2d", { willReadFrequently: true }), rgb = organs.map((o) => AI.hexToRgb(o.color)), zr = $("#z"); zr.max = n - 1;
+  const lab = new Uint8Array(w * h);
+  function drawSlice() {
+    const i = +zr.value, sx = (i % cols) * w, sy = Math.floor(i / cols) * h;
+    pg.globalCompositeOperation = "source-over"; pg.drawImage(sImg, sx, sy, w, h, 0, 0, w, h);
+    mg.clearRect(0, 0, w, h); mg.drawImage(mImg, sx, sy, w, h, 0, 0, w, h);
+    const a = pg.getImageData(0, 0, w, h), b = mg.getImageData(0, 0, w, h);
+    for (let k = 0; k < w * h; k++) {
+      const L = Math.round(b.data[k * 4] / 20); lab[k] = L;
+      if (L) { const c = rgb[L - 1], t = picked < 0 ? 0.5 : picked === L - 1 ? 0.75 : 0.18; for (let j = 0; j < 3; j++) a.data[k * 4 + j] = a.data[k * 4 + j] * (1 - t) + c[j] * t; }
+    }
+    pg.putImageData(a, 0, 0); sg.imageSmoothingQuality = "high"; sg.drawImage(pc, 0, 0, w * 2, h * 2);
+    // 3D 안의 단면은 몸 바깥을 투명하게
+    const out = new Uint8Array(w * h), st = [], go = (k) => { if (!out[k] && a.data[k * 4] < 16 && a.data[k * 4 + 1] < 16) { out[k] = 1; a.data[k * 4 + 3] = 0; st.push(k); } };
+    for (let x = 0; x < w; x++) { go(x); go((h - 1) * w + x); } for (let y = 0; y < h; y++) { go(y * w); go(y * w + w - 1); }
+    while (st.length) { const k = st.pop(), x = k % w; if (x) go(k - 1); if (x < w - 1) go(k + 1); if (k >= w) go(k - w); if (k < w * (h - 1)) go(k + w); }
+    pg.putImageData(a, 0, 0); tex.needsUpdate = true;
+    const y = zOf(i); sheet.position.y = y; plane.constant = y - 0.012;
+    // 보이는 부분(골반 ~ 단면)의 가운데가 항상 화면 가운데에 오고, 보이는 부분이 길수록 조금 멀리서 봄 (돌린 각도와 확대한 비율은 그대로)
+    const c = (zOf(0) + y) / 2, d = 9.8 + 0.62 * (y - zOf(0)), v = cam.position.clone().sub(ctl.target).multiplyScalar(d / dist); dist = d;
+    ctl.target.y = c; cam.position.copy(ctl.target).add(v);
+  }
+  function apply() {
+    meshes.forEach((m, i) => { m.material.needsUpdate = true;
+      const dim = picked >= 0 && picked !== i, lung = organs[i].name === "폐"; m.material.transparent = dim || lung; m.material.opacity = dim ? 0.14 : lung && picked !== i ? 0.45 : 1; m.material.depthWrite = !dim && !(lung && picked !== i); });
+    drawSlice();
+  }
+  function say() {
+    const s = $("#status"); s.innerHTML = "";
+    const pill = (t, c) => { const e = document.createElement("span"); e.className = "pill" + (c ? " accent" : ""); e.textContent = t; s.append(e); };
+    if (picked < 0) return pill("단면에서 장기를 선택하거나 막대로 단면의 높이를 바꾸세요", 1);
+    const o = organs[picked]; pill(o.name, 1); pill(INFO[o.name]); if (SIZE.includes(o.name)) pill(`부피 약 ${(Math.round(o.ml / 10) * 10).toLocaleString()} mL`);
+  }
+  sl.addEventListener("click", (e) => {
+    const r = sl.getBoundingClientRect(), x = Math.floor(((e.clientX - r.left) / r.width) * w), y = Math.floor(((e.clientY - r.top) / r.height) * h), L = lab[y * w + x];
+    picked = L && picked !== L - 1 ? L - 1 : -1; say(); apply();
+  });
+  zr.addEventListener("input", drawSlice);
+  zr.value = Math.round(n * 0.5); say(); apply(); loader.hide();
+} catch (e) {
+  console.error(e); loader.hide();
+  err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
+}
+</script>
+</body>
+</html>

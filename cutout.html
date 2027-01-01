@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진에서 물체 분리하기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .fx { display: grid; grid-template-columns: 1fr 1fr; }
+  .cut { position: relative; margin: 0 auto; max-width: 100%; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  .cut canvas { display: block; width: 100%; height: auto; }
+  .cut.clear { background: repeating-conic-gradient(#e4e1db 0 25%, #fff 0 50%) 0 0 / 22px 22px; }
+  .cut i { position: absolute; width: 16px; height: 16px; margin: -8px 0 0 -8px; border-radius: 50%; background: var(--accent); border: 2px solid #fff; box-shadow: 0 1px 4px rgba(0,0,0,.4); pointer-events: none; animation: ping 1.3s ease-out infinite; }
+  @keyframes ping { 0% { box-shadow: 0 0 0 0 rgba(238,107,85,.8); } 100% { box-shadow: 0 0 0 26px rgba(238,107,85,0); } }
+  .colors { display: flex; gap: 8px; margin-top: 10px; }
+  .colors button { width: 34px; height: 34px; border-radius: 50%; border: 2px solid var(--line); cursor: pointer; padding: 0; }
+  .colors button.on { border-color: var(--text); }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진에서 물체 분리하기</h1></header>
+<main class="page">
+  <aside class="side">
+    <section><h2>사진</h2><div id="picker"></div></section>
+    <section><h2>효과</h2>
+      <div class="tabs fx" id="fx">
+        <button class="on" data-f="paint" type="button">색으로 구분</button><button data-f="color" type="button">선택 영역만 컬러</button>
+        <button data-f="sticker" type="button">스티커</button><button data-f="cut" type="button">배경 지우기</button>
+      </div>
+      <div class="colors" id="bg" hidden></div>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
+      <div id="out" hidden>
+        <div class="cut" id="cut"><canvas id="view"></canvas><i id="dot" hidden></i></div>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><div class="row"><button class="btn ghost" id="undo" type="button">되돌리기</button><button class="btn ghost" id="reset" type="button">모두 취소</button></div><button class="btn ghost" id="save" type="button">결과 저장</button></div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">영상 분할</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>선택한 점이 들어 있는 물체의 <b>경계</b>를 픽셀 단위로 찾는 기술.</li>
+        <li>물체의 이름이 아니라 모양과 경계를 학습하여, 처음 보는 물체도 구분할 수 있음.</li>
+        <li>사진 전체의 특징을 처음에 한 번 계산해 두므로, 물체를 선택할 때마다 결과가 바로 나옴.</li>
+        <li>의료에서는 CT나 MRI에서 <b>장기와 종양의 크기</b>를 측정할 때 사용.</li>
+        <li>모델 : MobileSAM (경희대학교, 2023)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="lib/ort/ort.wasm.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(async function () {
+  // MobileSAM : ① 사진 전체의 특징을 한 번 계산(encoder) ② 누른 점마다 물체의 모양을 계산(decoder)
+  // 기본 이미지는 ①을 미리 계산해 둔 파일(.bin)을 사용
+  const ENC = "models/sam/sam_encoder.onnx", DEC = "models/sam/sam_decoder.onnx", DIR = "assets/samples/cutout/";
+  const COLORS = ["#ee6b55", "#3b82c4", "#2f9e6d", "#e0a13a", "#8a5cc2", "#e58fb0", "#35b3b3", "#9ab83a", "#c8433a", "#5b6fd6"];
+  const BG = ["", "#ffffff", "#ffd84d", "#ff8fb1", "#7cc8ff", "#22252a"];
+  const $ = AI.$;
+  $("#picker").innerHTML = AI.pickerHTML();
+  const err = AI.errorBox($("#err")), loader = AI.loader($("#stage"));
+  const view = $("#view"), cut = $("#cut"), dot = $("#dot");
+  let src = null, info = {}, feat = null, objs = [], fx = "paint", bg = "", ms = 0, busy = false, turn = 0, tint = 0;
+
+  const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  const T = (a, d) => new ort.Tensor("float32", a, d);
+  const say = (t, more) => { $("#status").innerHTML = `<span class="pill accent">${t}</span>` + (more || ""); };
+
+  /* ---------- ① 사진의 특징 ---------- */
+  async function readFeature(url) { // 채널마다 배율(float32) 256개 + int8 값
+    const b = await AI.fetchBuffer(url, (p) => loader.progress(p)), k = new Float32Array(b, 0, 256), q = new Int8Array(b, 1024), f = new Float32Array(q.length);
+    for (let c = 0, i = 0; c < 256; c++) for (let j = 0; j < 4096; j++, i++) f[i] = q[i] * k[c];
+    return T(f, [1, 256, 64, 64]);
+  }
+  async function makeFeature(c) {
+    loader.show("AI 모델 불러오는 중", "14MB", 0);
+    const m = await AI.loadModel(ENC, (p) => loader.progress(p));
+    loader.show("사진을 분석하는 중", "처음 한 번만 5~10초"); await AI.nextFrame(); await AI.sleep(30);
+    const s = 1024 / Math.max(c.width, c.height), w = Math.round(c.width * s), h = Math.round(c.height * s), t = makeCanvas(w, h), g = t.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, x = new Float32Array(1024 * 1024 * 3), pad = [123.675, 116.28, 103.53];
+    for (let i = 0; i < x.length; i++) x[i] = pad[i % 3];
+    for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { const i = (y * 1024 + u) * 3, j = (y * w + u) * 4; x[i] = d[j]; x[i + 1] = d[j + 1]; x[i + 2] = d[j + 2]; }
+    return (await m.run({ input_image: T(x, [1024, 1024, 3]) })).image_embeddings;
+  }
+
+  /* ---------- ② 누른 점 → 물체 ---------- */
+  // 256×256 결과에서 떨어져 나온 작은 조각을 지우고 작은 구멍을 메움
+  function tidy(v, W, H) {
+    const id = new Int32Array(W * H).fill(-1), size = [], stack = [];
+    for (let s = 0; s < W * H; s++) {
+      if (id[s] >= 0) continue;
+      const k = size.length, on = v[s] > 0; let n = 0; id[s] = k; stack.push(s);
+      while (stack.length) {
+        const p = stack.pop(), x = p % W, y = (p / W) | 0; n++;
+        if (x > 0 && id[p - 1] < 0 && v[p - 1] > 0 === on) { id[p - 1] = k; stack.push(p - 1); }
+        if (x < W - 1 && id[p + 1] < 0 && v[p + 1] > 0 === on) { id[p + 1] = k; stack.push(p + 1); }
+        if (y > 0 && id[p - W] < 0 && v[p - W] > 0 === on) { id[p - W] = k; stack.push(p - W); }
+        if (y < H - 1 && id[p + W] < 0 && v[p + W] > 0 === on) { id[p + W] = k; stack.push(p + W); }
+      }
+      size.push(n);
+    }
+    let big = 0; for (let p = 0; p < W * H; p++) if (v[p] > 0) big = Math.max(big, size[id[p]]);
+    for (let p = 0; p < W * H; p++) { const n = size[id[p]]; if (v[p] > 0 ? n < big * 0.12 : n < big * 0.012) v[p] = v[p] > 0 ? -4 : 4; }
+  }
+  async function find(x, y) {
+    const D = await AI.loadModel(DEC, () => {}), s = 1024 / Math.max(src.width, src.height), w = src.width, h = src.height, t0 = performance.now();
+    const r = await D.run({ image_embeddings: feat, point_coords: T(new Float32Array([x * w * s, y * h * s, 0, 0]), [1, 2, 2]), point_labels: T(new Float32Array([1, -1]), [1, 2]), mask_input: T(new Float32Array(65536), [1, 1, 256, 256]), has_mask_input: T(new Float32Array(1), [1]) });
+    const q = r.iou_predictions.data, m = r.low_res_masks.data, W = Math.round((w * s) / 4), H = Math.round((h * s) / 4);
+    // 후보 세 개(부분, 물체, 덩어리) 가운데 믿을 만한 것. 의료 영상은 몸 전체보다 장기 하나를 고르도록 넓이만큼 점수를 뺌
+    let best = -9, pick = null;
+    for (let k = 1; k < 4; k++) {
+      let n = 0; for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) if (m[k * 65536 + b * 256 + a] > 0) n++;
+      n /= W * H; const p = q[k] - n * (info.small || 0.15) - (n > 0.6 ? 1 : 0);
+      if (n > 0.0004 && p > best) { best = p; pick = k; }
+    }
+    ms = performance.now() - t0;
+    if (pick === null || best < 0.35) return null;
+    const v = new Float32Array(W * H); for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) v[b * W + a] = m[pick * 65536 + b * 256 + a];
+    tidy(v, W, H);
+    // 원래 크기로 키우고 경계를 부드럽게
+    const A = new Uint8Array(w * h); let n = 0;
+    for (let b = 0; b < h; b++) {
+      const fy = Math.max(0, Math.min(H - 1, ((b + 0.5) * H) / h - 0.5)), y0 = fy | 0, y1 = Math.min(H - 1, y0 + 1), ty = fy - y0;
+      for (let a = 0; a < w; a++) {
+        const fx = Math.max(0, Math.min(W - 1, ((a + 0.5) * W) / w - 0.5)), x0 = fx | 0, x1 = Math.min(W - 1, x0 + 1), tx = fx - x0;
+        const z = (v[y0 * W + x0] * (1 - tx) + v[y0 * W + x1] * tx) * (1 - ty) + (v[y1 * W + x0] * (1 - tx) + v[y1 * W + x1] * tx) * ty;
+        const o = Math.max(0, Math.min(255, (z / 2 + 0.5) * 255)); A[b * w + a] = o; if (o > 127) n++;
+      }
+    }
+    return n ? { A, n, color: COLORS[tint++ % COLORS.length] } : null;
+  }
+
+  async function touch(x, y) {
+    if (!src || !feat || busy) return;
+    busy = true; err.hide(); dot.hidden = true;
+    try {
+      const at = Math.floor(y * src.height) * src.width + Math.floor(x * src.width), old = objs.findIndex((o) => o.A[at] > 127);
+      if (old >= 0) { objs.splice(old, 1); draw(); count(); }
+      else {
+        const o = await find(x, y);
+        if (o) { objs.push(o); draw(); count(true); } else say("물체를 찾지 못했습니다. 물체의 가운데를 선택하세요");
+      }
+    } catch (e) { console.error(e); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); }
+    busy = false;
+  }
+  function count(fresh) {
+    if (!objs.length) return say("구분할 물체를 하나씩 선택하세요");
+    say(objs.length < 3 ? "다른 물체도 선택할 수 있습니다. 다시 누르면 취소됩니다" : "선택한 물체를 다시 누르면 취소됩니다", `<span class="pill">${objs.length}개</span>` + (fresh ? `<span class="pill">${(ms / 1000).toFixed(1)}초</span>` : ""));
+  }
+
+  /* ---------- 그리기 ---------- */
+  function union() { const a = new Uint8Array(src.width * src.height); for (const o of objs) for (let i = 0; i < a.length; i++) if (o.A[i] > a[i]) a[i] = o.A[i]; return a; }
+  function objectOf(a) { // 고른 물체만 남기고 배경은 투명
+    const c = AI.copyCanvas(src), g = c.getContext("2d"), d = g.getImageData(0, 0, c.width, c.height);
+    for (let i = 0; i < a.length; i++) d.data[i * 4 + 3] = a[i];
+    g.putImageData(d, 0, 0); return c;
+  }
+  function draw() {
+    const w = src.width, h = src.height; view.width = w; view.height = h;
+    const g = view.getContext("2d", { willReadFrequently: true });
+    cut.classList.toggle("clear", objs.length > 0 && !bg && (fx === "cut" || fx === "sticker"));
+    if (!objs.length) return void g.drawImage(src, 0, 0);
+    if (fx === "paint") {
+      g.drawImage(src, 0, 0);
+      const d = g.getImageData(0, 0, w, h), p = d.data, R = Math.max(1, Math.round(Math.max(w, h) / 640));
+      for (const o of objs) {
+        const c = AI.hexToRgb(o.color), A = o.A;
+        for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+          const i = y * w + x; if (A[i] < 8) continue;
+          const edge = A[i] > 127 && (x < R || y < R || x >= w - R || y >= h - R || A[i - R] < 128 || A[i + R] < 128 || A[i - R * w] < 128 || A[i + R * w] < 128), t = edge ? 1 : (A[i] / 255) * 0.58;
+          for (let j = 0; j < 3; j++) p[i * 4 + j] = p[i * 4 + j] * (1 - t) + (edge ? 255 : c[j]) * t;
+        }
+      }
+      return void g.putImageData(d, 0, 0);
+    }
+    const a = union(), o = objectOf(a);
+    if (fx === "color") {
+      g.drawImage(src, 0, 0); const d = g.getImageData(0, 0, w, h), p = d.data;
+      for (let i = 0; i < p.length; i += 4) { const v = (0.299 * p[i] + 0.587 * p[i + 1] + 0.114 * p[i + 2]) * 0.8; p[i] = p[i + 1] = p[i + 2] = v; }
+      g.putImageData(d, 0, 0);
+    } else if (bg) { g.fillStyle = bg; g.fillRect(0, 0, w, h); }
+    if (fx === "sticker") {
+      // 흰 테두리 : 흰색으로 채운 모양을 둥글게 돌아가며 찍음
+      const e = makeCanvas(w, h), q = e.getContext("2d"), R = Math.max(w, h) / 90;
+      for (let i = 0; i < 40; i++) q.drawImage(o, Math.cos(i * 0.157) * R, Math.sin(i * 0.157) * R);
+      q.globalCompositeOperation = "source-in"; q.fillStyle = "#fff"; q.fillRect(0, 0, w, h);
+      g.save(); g.shadowColor = "rgba(0,0,0,.38)"; g.shadowBlur = R * 1.2; g.shadowOffsetY = R * 0.4; g.drawImage(e, 0, 0); g.restore();
+    }
+    g.drawImage(o, 0, 0);
+  }
+  function fit() {
+    if (!src) return;
+    const w = $("#stage").clientWidth - 32, h = Math.max(260, innerHeight * 0.68);
+    cut.style.width = Math.min(w, (h * src.width) / src.height) + "px";
+  }
+  function clear() {
+    objs = []; tint = 0; draw(); count();
+    dot.hidden = !info.tip; if (info.tip) { dot.style.left = info.tip[0] * 100 + "%"; dot.style.top = info.tip[1] * 100 + "%"; }
+  }
+
+  /* ---------- 조작 ---------- */
+  AI.$$("#fx button").forEach((b) => b.addEventListener("click", () => { AI.$$("#fx button").forEach((x) => x.classList.toggle("on", x === b)); fx = b.dataset.f; $("#bg").hidden = fx !== "cut" && fx !== "sticker"; if (src) { draw(); AI.toStage(); } }));
+  for (const c of BG) {
+    const b = document.createElement("button"); b.type = "button"; b.title = c ? "배경색" : "투명"; b.setAttribute("aria-label", b.title);
+    b.style.background = c || "repeating-conic-gradient(#d5d1c9 0 25%, #fff 0 50%) 0 0 / 12px 12px"; b.classList.toggle("on", !c);
+    b.addEventListener("click", () => { bg = c; AI.$$("#bg button").forEach((x) => x.classList.toggle("on", x === b)); if (src) draw(); });
+    $("#bg").appendChild(b);
+  }
+  cut.addEventListener("click", (e) => { const r = cut.getBoundingClientRect(); touch((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height); });
+  $("#undo").addEventListener("click", () => { if (objs.length && !busy) { objs.pop(); draw(); count(); } });
+  $("#reset").addEventListener("click", () => src && !busy && clear());
+  $("#save").addEventListener("click", () => src && AI.download(view, "AI_오려내기.png"));
+  window.addEventListener("resize", fit);
+
+  const S = (id, label, tip, small) => ({ src: DIR + id + ".jpg", feature: DIR + id + ".bin", label, tip, small });
+  AI.setupPicker({
+    drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1280,
+    samples: [
+      S("dogs", "강아지 여섯 마리", [0.39, 0.6]), S("fruits", "과일", [0.29, 0.75]), S("donuts", "도넛", [0.57, 0.62]), S("desk", "책상 위의 물건", [0.48, 0.8]),
+      S("hand", "손 X-ray", [0.42, 0.54], 6), S("ct_front", "가슴과 배 CT (앞에서 본 단면)", [0.3, 0.6], 1), S("ct_belly", "배 CT (가로 단면)", [0.38, 0.62], 1), S("ct_chest", "가슴 CT (가로 단면)", [0.6, 0.45], 1),
+    ],
+    onImage: async (c, f) => {
+      const my = ++turn; err.hide(); src = c; info = f || {}; feat = null;
+      $("#empty").hidden = true; $("#out").hidden = false; objs = []; dot.hidden = true; draw(); fit(); AI.toStage(); $("#status").innerHTML = "";
+      try {
+        loader.show("불러오는 중", info.feature ? "처음 한 번 6MB" : "", 0);
+        const a = info.feature ? await readFeature(info.feature) : await makeFeature(c);
+        loader.show("불러오는 중", "", 0); await AI.loadModel(DEC, (p) => loader.progress(p));
+        if (my !== turn) return;
+        feat = a; loader.hide(); clear();
+      } catch (e) { if (my === turn) { console.error(e); loader.hide(); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); } }
+    },
+    onError: (m) => err.show(m),
+  });
+})();
+</script>
+</body>
+</html>

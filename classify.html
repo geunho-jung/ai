@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>이건 무엇일까?</title>
+<title>사진 분류하기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 <style>
   .split { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 22px; align-items: start; }
@@ -18,43 +18,32 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>이건 무엇일까?</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진 분류하기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
       <h2>사진</h2>
       <div id="picker"></div>
-      <p class="small" style="margin:10px 0 0">AI는 동물 · 음식 · 물건 등 1000종류를 알아요. '사람'이라는 종류는 없어요.</p>
+      <p class="small" style="margin:10px 0 0">동물, 음식, 물건 등 1000종류 중에서 답을 선택합니다. '사람'은 종류에 포함되지 않습니다.</p>
     </section>
     <section>
-      <h2>사진 바꿔 보기</h2>
+      <h2>조절</h2>
       <div class="ctrl"><label>밝기 <b id="brightVal">100%</b></label><input type="range" id="bright" min="0.04" max="1" step="0.02" value="1"></div>
       <div class="ctrl"><label>흐림 <b id="blurVal">0</b></label><input type="range" id="blur" min="0" max="24" step="1" value="0"></div>
       <div class="ctrl"><label>회전 <b id="rotVal">0°</b></label><input type="range" id="rot" min="0" max="180" step="10" value="0"></div>
       <button class="btn ghost" id="reset" type="button" style="margin-top:12px">원래대로</button>
-    </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">YOLO11n-cls</div>
-      <span class="field">컴퓨터 비전 · 이미지 분류</span>
-      <ul>
-        <li><b>ImageNet</b> 사진 약 128만 장으로 학습해서 동물 · 음식 · 물건 등 <b>1000종류</b>를 구분해요.</li>
-        <li>사진 전체를 보고 각 종류일 <b>확률</b>을 계산한 뒤, 가장 높은 것을 답으로 골라요.</li>
-        <li><b>AI가 본 곳</b>: 사진을 조각조각 가려 보면서, 가렸을 때 확률이 크게 떨어지는 곳을 빨갛게 표시해요.</li>
-        <li>만든 곳: Ultralytics (2024)</li>
-      </ul>
     </section>
   </aside>
 
   <section class="main">
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
-      <div class="empty" id="empty">예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <div class="split" id="result" hidden>
         <canvas id="view"></canvas>
         <div>
-          <div class="answer">AI의 대답<b id="top1"></b></div>
+          <div class="answer">AI의 예측<b id="top1"></b></div>
           <p class="small" id="meta" style="margin:0 0 14px"></p>
           <div class="bars" id="bars"></div>
         </div>
@@ -63,24 +52,35 @@
 
     <div class="card" id="heatPanel" hidden>
       <div class="row" style="justify-content:space-between">
-        <h3 style="margin:0">AI는 어디를 봤을까?</h3>
+        <h3 style="margin:0">판단에 사용한 영역</h3>
         <div class="row">
           <label class="check" style="margin:0"><input type="checkbox" id="fine"> 자세히</label>
-          <button class="btn" id="heatBtn" type="button">AI가 본 곳 보기</button>
+          <button class="btn" id="heatBtn" type="button">영역 표시</button>
         </div>
       </div>
-      <p class="small" style="margin:6px 0 0">사진을 조각조각 가려 보면서, 가렸을 때 1등 답의 확률이 크게 떨어지는 곳을 빨갛게 표시해요.</p>
+      <p class="small" style="margin:6px 0 0">사진을 조금씩 가리면서, 가렸을 때 예측한 답의 확률이 크게 떨어지는 곳을 빨갛게 표시합니다.</p>
       <div class="heat" id="heat" hidden>
         <figure><figcaption>AI에 들어가는 사진 (224×224)</figcaption><canvas id="input"></canvas></figure>
         <figure><figcaption id="heatCap"></figcaption><canvas id="heatmap"></canvas><div class="legend"></div>
-          <div class="small" style="display:flex;justify-content:space-between"><span>가려도 그대로</span><span>확률이 크게 떨어짐</span></div></figure>
+          <div class="small" style="display:flex;justify-content:space-between"><span>변화 없음</span><span>확률이 크게 떨어짐</span></div></figure>
       </div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">이미지 분류</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>사진 전체를 보고 종류마다 <b>확률</b>을 계산하여, 가장 높은 종류를 답으로 정하는 기술.</li>
+        <li>사진 약 128만 장(ImageNet)으로 학습하여 <b>1000종류</b>를 구분함. 학습하지 않은 종류의 사진에도 1000종류 중 하나를 답하므로 틀릴 수 있음.</li>
+        <li>어둡거나 흐리거나 기울어진 사진에서는 확률이 낮아지거나 답이 바뀌기도 함.</li>
+        <li>의료에서는 X-ray나 피부 사진에서 질병이 의심되는지 구분할 때 사용. 이때 <b>판단에 사용한 영역</b>을 함께 확인하면 AI가 올바른 부분을 보았는지 알 수 있음.</li>
+        <li>모델 : YOLO11n-cls (Ultralytics, 2024)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script src="assets/js/labels-ko.js"></script>
 <script src="assets/js/yolo.js"></script>
 <script>
@@ -115,16 +115,16 @@
       const v = $("#view"); v.width = cur.width; v.height = cur.height;
       v.getContext("2d").drawImage(cur, 0, 0);
       $("#top1").textContent = IMAGENET_KO[top[0][1]];
-      $("#meta").textContent = `${IMAGENET_EN[top[0][1]]} · ${AI.pct(top[0][0], 1)} · ${Math.round(ms)}ms`;
+      $("#meta").textContent = `${IMAGENET_EN[top[0][1]]} · ${AI.pct(top[0][0], 1)} · ${(ms / 1000).toFixed(1)}초`;
       $("#bars").innerHTML = top.map(([p, i], k) => `
         <div class="it ${k === 0 ? "top" : ""}"><div class="name">${k + 1}. ${IMAGENET_KO[i]}<small>${IMAGENET_EN[i]}</small></div>
         <div class="val">${AI.pct(p, 1)}</div><div class="track"><i style="width:${(p * 100).toFixed(1)}%"></i></div></div>`).join("");
       $("#empty").hidden = true; $("#result").hidden = false;
       $("#heatPanel").hidden = false; $("#heat").hidden = true;
-      $("#heatBtn").textContent = "AI가 본 곳 보기";
+      $("#heatBtn").textContent = "영역 표시";
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
 
@@ -153,11 +153,11 @@
             for (let xx = c * P; xx < (c + 1) * P; xx++) x[ch * S * S + y * S + xx] = 0.5; // 회색으로 가리기
         heat[r * n + c] = Math.max(0, baseP - (await YOLO.classifyData(m, x))[target]);
       }
-      btn.textContent = `가려 보는 중 ${Math.round(((r + 1) / n) * 100)}%`;
+      btn.textContent = `계산 중 ${Math.round(((r + 1) / n) * 100)}%`;
       await AI.nextFrame();
     }
     btn.disabled = false;
-    btn.textContent = "다시 보기";
+    btn.textContent = "다시 표시";
     const D = 448;
     const ic = $("#input"); ic.width = D; ic.height = D;
     ic.getContext("2d").drawImage(inp, 0, 0, D, D);
@@ -188,12 +188,12 @@
   AI.setupPicker({
     drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1024,
     samples: [
-      { src: "assets/samples/classify/dog.jpg", label: "강아지" },
-      { src: "assets/samples/classify/eagle.jpg", label: "독수리" },
-      { src: "assets/samples/classify/coffee.jpg", label: "커피잔" },
-      { src: "assets/samples/classify/panda.jpg", label: "판다" },
+      { src: "assets/samples/classify/corgi.jpg", label: "강아지" },
+      { src: "assets/samples/classify/owl.jpg", label: "올빼미" },
+      { src: "assets/samples/classify/burger.jpg", label: "햄버거" },
+      { src: "assets/samples/classify/panda2.jpg", label: "판다" },
     ],
-    onImage: async (c) => { src = c; await run(); },
+    onImage: async (c) => { src = c; AI.toStage(); await run(); },
     onError: (m) => err.show(m),
   });
 })();

@@ -1,0 +1,349 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>멈춘 사진 움직이게 하기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .mv { position: relative; margin: 0 auto; max-width: 100%; border-radius: 8px; overflow: hidden; cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  .mv canvas { display: block; width: 100%; height: auto; }
+  .mv #over { position: absolute; inset: 0; height: 100%; pointer-events: none; }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>멈춘 사진 움직이게 하기</h1></header>
+<main class="page">
+  <aside class="side">
+    <section><h2>사진</h2><div id="picker"></div></section>
+    <section><h2>움직임</h2>
+      <div class="ctrl"><label>속도 <b id="spv">보통</b></label><input type="range" id="speed" min="0" max="4" step="1" value="2" aria-label="속도"><div class="ends"><span>느리게</span><span>빠르게</span></div></div>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
+      <div id="out" hidden>
+        <div class="mv" id="mv"><canvas id="view"></canvas><canvas id="over"></canvas></div>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><div class="row"><button class="btn ghost" id="undo" type="button">되돌리기</button><button class="btn ghost" id="reset" type="button">모두 취소</button></div><button class="btn ghost" id="save" type="button">동영상 저장</button></div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">영상 분할과 변형</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li><b>영상 분할</b> : 선택한 점이 들어 있는 물이나 구름의 영역을 AI가 픽셀 단위로 찾는 기술.</li>
+        <li><b>영상 변형</b> : 영역 안의 픽셀을 화살표 방향으로 조금씩 옮겨 움직이는 화면을 만드는 영상처리 기술. 위치가 다른 두 화면을 겹쳐 섞으므로 끊기지 않고 이어짐.</li>
+        <li>실제 움직임을 알아낸 결과는 아님. 방향과 속도는 사람이 정함.</li>
+        <li>심장 초음파에서는 반대로 영상 속 점들의 이동을 계산하여 <b>심장 근육의 움직임</b>을 측정.</li>
+        <li>모델 : MobileSAM (경희대학교, 2023)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="lib/ort/ort.wasm.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(async function () {
+  // ① 누른 곳의 영역을 MobileSAM이 찾음 ② 그 영역의 픽셀만 화살표 방향으로 계속 옮겨 그림 (WebGL2)
+  // 기본 이미지는 사진의 특징을 미리 계산해 둔 파일(.bin)을 사용
+  const ENC = "models/sam/sam_encoder.onnx", DEC = "models/sam/sam_decoder.onnx", DIR = "assets/samples/motion/";
+  const $ = AI.$;
+  $("#picker").innerHTML = AI.pickerHTML();
+  const err = AI.errorBox($("#err")), loader = AI.loader($("#stage"));
+  const view = $("#view"), over = $("#over"), mv = $("#mv");
+  let src = null, info = {}, feat = null, objs = [], ms = 0, busy = false, turn = 0, rate = 1, saving = false;
+
+  const makeCanvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
+  const T = (a, d) => new ort.Tensor("float32", a, d);
+  const say = (t, more) => { $("#status").innerHTML = `<span class="pill accent">${t}</span>` + (more || ""); };
+
+  /* ---------- ① 사진의 특징 ---------- */
+  async function readFeature(url) { // 채널마다 배율(float32) 256개 + int8 값
+    const b = await AI.fetchBuffer(url, (p) => loader.progress(p)), k = new Float32Array(b, 0, 256), q = new Int8Array(b, 1024), f = new Float32Array(q.length);
+    for (let c = 0, i = 0; c < 256; c++) for (let j = 0; j < 4096; j++, i++) f[i] = q[i] * k[c];
+    return T(f, [1, 256, 64, 64]);
+  }
+  async function makeFeature(c) {
+    loader.show("AI 모델 불러오는 중", "14MB", 0);
+    const m = await AI.loadModel(ENC, (p) => loader.progress(p));
+    loader.show("사진을 분석하는 중", "처음 한 번만 5~10초"); await AI.nextFrame(); await AI.sleep(30);
+    const s = 1024 / Math.max(c.width, c.height), w = Math.round(c.width * s), h = Math.round(c.height * s), t = makeCanvas(w, h), g = t.getContext("2d", { willReadFrequently: true });
+    g.imageSmoothingQuality = "high"; g.drawImage(c, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data, x = new Float32Array(1024 * 1024 * 3), pad = [123.675, 116.28, 103.53];
+    for (let i = 0; i < x.length; i++) x[i] = pad[i % 3];
+    for (let y = 0; y < h; y++) for (let u = 0; u < w; u++) { const i = (y * 1024 + u) * 3, j = (y * w + u) * 4; x[i] = d[j]; x[i + 1] = d[j + 1]; x[i + 2] = d[j + 2]; }
+    return (await m.run({ input_image: T(x, [1024, 1024, 3]) })).image_embeddings;
+  }
+
+  /* ---------- ② 누른 점 → 물, 구름 같은 영역 ---------- */
+  // 256×256 결과에서 떨어져 나온 작은 조각을 지우고 작은 구멍을 메움
+  function tidy(v, W, H) {
+    const id = new Int32Array(W * H).fill(-1), size = [], stack = [];
+    for (let s = 0; s < W * H; s++) {
+      if (id[s] >= 0) continue;
+      const k = size.length, on = v[s] > 0; let n = 0; id[s] = k; stack.push(s);
+      while (stack.length) {
+        const p = stack.pop(), x = p % W, y = (p / W) | 0; n++;
+        if (x > 0 && id[p - 1] < 0 && v[p - 1] > 0 === on) { id[p - 1] = k; stack.push(p - 1); }
+        if (x < W - 1 && id[p + 1] < 0 && v[p + 1] > 0 === on) { id[p + 1] = k; stack.push(p + 1); }
+        if (y > 0 && id[p - W] < 0 && v[p - W] > 0 === on) { id[p - W] = k; stack.push(p - W); }
+        if (y < H - 1 && id[p + W] < 0 && v[p + W] > 0 === on) { id[p + W] = k; stack.push(p + W); }
+      }
+      size.push(n);
+    }
+    let big = 0; for (let p = 0; p < W * H; p++) if (v[p] > 0) big = Math.max(big, size[id[p]]);
+    for (let p = 0; p < W * H; p++) { const n = size[id[p]]; if (v[p] > 0 ? n < big * 0.12 : n < big * 0.012) v[p] = v[p] > 0 ? -4 : 4; }
+  }
+  async function find(x, y) {
+    const D = await AI.loadModel(DEC, () => {}), s = 1024 / Math.max(src.width, src.height), w = src.width, h = src.height, t0 = performance.now();
+    const r = await D.run({ image_embeddings: feat, point_coords: T(new Float32Array([x * w * s, y * h * s, 0, 0]), [1, 2, 2]), point_labels: T(new Float32Array([1, -1]), [1, 2]), mask_input: T(new Float32Array(65536), [1, 1, 256, 256]), has_mask_input: T(new Float32Array(1), [1]) });
+    const q = r.iou_predictions.data, m = r.low_res_masks.data, W = Math.round((w * s) / 4), H = Math.round((h * s) / 4);
+    // 후보 세 개(부분, 물체, 덩어리) 가운데 믿을 만한 것. 하늘처럼 넓은 영역도 고를 수 있게 함
+    let best = -9, pick = null;
+    for (let k = 1; k < 4; k++) {
+      let n = 0; for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) if (m[k * 65536 + b * 256 + a] > 0) n++;
+      n /= W * H; const p = q[k] - n * 0.05 - (n > 0.85 ? 1 : 0);
+      if (n > 0.0004 && p > best) { best = p; pick = k; }
+    }
+    ms = performance.now() - t0;
+    if (pick === null || best < 0.35) return null;
+    const v = new Float32Array(W * H); for (let b = 0; b < H; b++) for (let a = 0; a < W; a++) v[b * W + a] = m[pick * 65536 + b * 256 + a];
+    tidy(v, W, H);
+    // 원래 크기로 키우고 경계를 부드럽게
+    const A = new Uint8Array(w * h); let n = 0;
+    for (let b = 0; b < h; b++) {
+      const fy = Math.max(0, Math.min(H - 1, ((b + 0.5) * H) / h - 0.5)), y0 = fy | 0, y1 = Math.min(H - 1, y0 + 1), ty = fy - y0;
+      for (let a = 0; a < w; a++) {
+        const fx = Math.max(0, Math.min(W - 1, ((a + 0.5) * W) / w - 0.5)), x0 = fx | 0, x1 = Math.min(W - 1, x0 + 1), tx = fx - x0;
+        const z = (v[y0 * W + x0] * (1 - tx) + v[y0 * W + x1] * tx) * (1 - ty) + (v[y1 * W + x0] * (1 - tx) + v[y1 * W + x1] * tx) * ty;
+        const o = Math.max(0, Math.min(255, (z / 2 + 0.5) * 255)); A[b * w + a] = o; if (o > 127) n++;
+      }
+    }
+    return n ? A : null;
+  }
+
+
+  /* ---------- ③ 흐르는 화면 (WebGL2) ---------- */
+  const MAXA = 8, gl = view.getContext("webgl2", { alpha: false, antialias: false, preserveDrawingBuffer: true });
+  let prog, U, base;
+  if (gl) {
+    const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(o)); return o; };
+    prog = gl.createProgram();
+    gl.attachShader(prog, sh(gl.VERTEX_SHADER, `#version 300 es
+in vec2 p; out vec2 v; void main() { v = vec2(p.x * .5 + .5, .5 - p.y * .5); gl_Position = vec4(p, 0., 1.); }`));
+    gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, `#version 300 es
+precision highp float;
+in vec2 v; out vec4 o;
+uniform sampler2D s; uniform vec2 size; uniform vec4 a[${MAXA}]; uniform int n; uniform float ph, amp, per;
+float h(vec2 q) { return fract(sin(dot(q, vec2(127.1, 311.7))) * 43758.5453); }
+float noise(vec2 q) { vec2 i = floor(q), f = fract(q); f = f * f * (3. - 2. * f); return mix(mix(h(i), h(i + vec2(1, 0)), f.x), mix(h(i + vec2(0, 1)), h(i + 1.), f.x), f.y); }
+void main() {
+  if (n == 0) { o = vec4(texture(s, v).rgb, 1.); return; }
+  float al = texture(s, v).a; if (al < .004) discard;
+  // 화살표가 여러 개면 가까운 화살표를 더 많이 따름
+  vec2 p = v * size, d = vec2(0.); float M = max(size.x, size.y), W = 0.;
+  for (int i = 0; i < n; i++) { vec2 q = (p - a[i].xy) / M; float w = 1. / (dot(q, q) + .0015); d += a[i].zw * w; W += w; }
+  d = d / W * per * amp;
+  // 위치가 다른 두 장을 번갈아 섞음. 시작 시각을 곳마다 조금씩 다르게 하여 깜박임을 줄임
+  float t = ph + noise(p / M * 7.) * .45, t1 = fract(t), t2 = fract(t + .5), w1 = 1. - abs(2. * t1 - 1.), w2 = 1. - w1;
+  vec3 c = texture(s, (p - d * (t1 - .5)) / size).rgb * w1 + texture(s, (p - d * (t2 - .5)) / size).rgb * w2;
+  // 섞으면서 흐려진 만큼 선명하게
+  vec3 m = textureLod(s, v, 4.).rgb; c = m + (c - m) * mix(1., 1. / sqrt(w1 * w1 + w2 * w2), .75 * min(amp, 1.));
+  o = vec4(clamp(c, 0., 1.), al);
+}`));
+    gl.linkProgram(prog); gl.useProgram(prog);
+    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+    const l = gl.getAttribLocation(prog, "p"); gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, 2, gl.FLOAT, false, 0, 0);
+    U = {}; for (const k of ["size", "a", "n", "ph", "amp", "per"]) U[k] = gl.getUniformLocation(prog, k);
+    gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  }
+  function texture(data, w, h) {
+    const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.MIRRORED_REPEAT); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.MIRRORED_REPEAT);
+    return t;
+  }
+  // 영역 밖을 영역 안의 색으로 채움 : 픽셀을 옮길 때 바위나 나무의 색이 딸려 오지 않게 함
+  function fill(A) {
+    const w = src.width, h = src.height, d = src.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data, L = [];
+    let P = new Float32Array(w * h * 4), W = w, H = h;
+    for (let i = 0; i < A.length; i++) if (A[i] > 170) { P[i * 4] = d[i * 4]; P[i * 4 + 1] = d[i * 4 + 1]; P[i * 4 + 2] = d[i * 4 + 2]; P[i * 4 + 3] = 1; }
+    L.push([P, W, H]);
+    while (W > 1 || H > 1) { // 반씩 줄이며 평균
+      const w2 = Math.max(1, (W + 1) >> 1), h2 = Math.max(1, (H + 1) >> 1), Q = new Float32Array(w2 * h2 * 4);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = (y * W + x) * 4, j = ((y >> 1) * w2 + (x >> 1)) * 4; for (let k = 0; k < 4; k++) Q[j + k] += P[i + k]; }
+      for (let i = 0; i < Q.length; i += 4) if (Q[i + 3] > 1) { const v = Q[i + 3]; for (let k = 0; k < 4; k++) Q[i + k] /= v; }
+      L.push([P = Q, W = w2, H = h2]);
+    }
+    for (let n = L.length - 2; n >= 0; n--) { // 다시 키우며 빈 곳을 채움
+      const [p, a, b] = L[n], [q, a2, b2] = L[n + 1];
+      for (let y = 0; y < b; y++) for (let x = 0; x < a; x++) {
+        const i = (y * a + x) * 4, r = 1 - Math.min(1, p[i + 3]); if (r <= 0) continue;
+        const fx = Math.max(0, x / 2 - 0.25), fy = Math.max(0, y / 2 - 0.25), x0 = fx | 0, y0 = fy | 0, x1 = Math.min(a2 - 1, x0 + 1), y1 = Math.min(b2 - 1, y0 + 1), tx = fx - x0, ty = fy - y0;
+        const j = [(y0 * a2 + x0) * 4, (y0 * a2 + x1) * 4, (y1 * a2 + x0) * 4, (y1 * a2 + x1) * 4], v = [(1 - tx) * (1 - ty), tx * (1 - ty), (1 - tx) * ty, tx * ty];
+        for (let k = 0; k < 4; k++) p[i + k] += r * (q[j[0] + k] * v[0] + q[j[1] + k] * v[1] + q[j[2] + k] * v[2] + q[j[3] + k] * v[3]);
+      }
+    }
+    const o = new Uint8Array(w * h * 4), p = L[0][0];
+    for (let i = 0; i < A.length; i++) { const v = p[i * 4 + 3] || 1; for (let k = 0; k < 3; k++) o[i * 4 + k] = p[i * 4 + k] / v; o[i * 4 + 3] = Math.max(0, Math.min(255, (A[i] - 128) * 2.6)); }
+    return texture(o, w, h);
+  }
+  const big = () => Math.max(src.width, src.height);
+  let last = 0;
+  function render(now) {
+    requestAnimationFrame(render);
+    const dt = Math.min(0.1, (now - last) / 1000); last = now;
+    if (!src || !base) return;
+    gl.viewport(0, 0, view.width, view.height); gl.uniform2f(U.size, src.width, src.height);
+    gl.disable(gl.BLEND); gl.uniform1i(U.n, 0); gl.bindTexture(gl.TEXTURE_2D, base); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    gl.enable(gl.BLEND);
+    for (const o of objs) {
+      if (!o.arrows.length) continue;
+      // 한 번에 옮기는 거리는 사진 크기의 8%쯤. 느린 구름은 천천히, 빠른 폭포는 자주 되풀이
+      const v = (o.arrows.reduce((s, a) => s + Math.hypot(a[2], a[3]), 0) / o.arrows.length) * rate, per = Math.max(0.7, Math.min(6, (0.08 * big()) / Math.max(1, v)));
+      o.ph += dt / per; o.amp = Math.min(1, o.amp + dt / 0.8);
+      const a = new Float32Array(MAXA * 4); o.arrows.forEach((q, i) => a.set([q[0], q[1], q[2] * rate, q[3] * rate], i * 4));
+      gl.uniform4fv(U.a, a); gl.uniform1i(U.n, o.arrows.length); gl.uniform1f(U.ph, o.ph); gl.uniform1f(U.amp, o.amp); gl.uniform1f(U.per, per);
+      gl.bindTexture(gl.TEXTURE_2D, o.tex); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    drawOver(now);
+  }
+
+  /* ---------- 화살표와 영역 표시 ---------- */
+  let drag = null, marks = [], glow = null, idle = 0;
+  function arrow(g, x0, y0, x1, y1, alpha) {
+    const u = big() / 1000, L = Math.hypot(x1 - x0, y1 - y0), k = Math.atan2(y1 - y0, x1 - x0), s = Math.min(26 * u, L * 0.5);
+    g.save(); g.globalAlpha = alpha; g.lineCap = g.lineJoin = "round"; g.shadowColor = "rgba(0,0,0,.5)"; g.shadowBlur = 8 * u;
+    g.strokeStyle = g.fillStyle = "#fff"; g.lineWidth = 7 * u;
+    g.beginPath(); g.arc(x0, y0, 9 * u, 0, 7); g.fill();
+    if (L > 6 * u) { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.moveTo(x1 - s * Math.cos(k - 0.6), y1 - s * Math.sin(k - 0.6)); g.lineTo(x1, y1); g.lineTo(x1 - s * Math.cos(k + 0.6), y1 - s * Math.sin(k + 0.6)); g.stroke(); }
+    g.restore();
+  }
+  function drawOver(now) {
+    const g = over.getContext("2d"); g.clearRect(0, 0, over.width, over.height);
+    if (glow) { const t = (now - glow.t) / 1100; if (t > 1) glow = null; else { g.globalAlpha = 0.6 * (1 - t); g.drawImage(glow.c, 0, 0); g.globalAlpha = 1; } }
+    marks = marks.filter((m) => now - m.t < 1600);
+    for (const m of marks) arrow(g, m.x0, m.y0, m.x1, m.y1, Math.min(1, (1600 - (now - m.t)) / 700));
+    if (drag) arrow(g, drag.x0, drag.y0, drag.x1, drag.y1, 1);
+    else if (!objs.length && feat && info.tips && !busy) { // 처음 안내 : 화살표가 그려지는 모습을 되풀이
+      const n = info.tips.length, c = ((now - idle) / 2200) % n, i = Math.min(n - 1, c | 0), t = c - i, q = info.tips[i], e = Math.min(1, t / 0.55), k = e * e * (3 - 2 * e), w = src.width, h = src.height;
+      arrow(g, q[0] * w, q[1] * h, (q[0] + (q[2] - q[0]) * k) * w, (q[1] + (q[3] - q[1]) * k) * h, Math.min(1, (1 - t) / 0.2));
+    }
+  }
+  function flash(A) {
+    const c = makeCanvas(src.width, src.height), g = c.getContext("2d"), d = g.createImageData(c.width, c.height);
+    for (let i = 0; i < A.length; i++) { d.data[i * 4] = 90; d.data[i * 4 + 1] = 180; d.data[i * 4 + 2] = 255; d.data[i * 4 + 3] = A[i] > 128 ? 255 : 0; }
+    g.putImageData(d, 0, 0); glow = { c, t: performance.now() };
+  }
+
+  /* ---------- 누르고 끌기 ---------- */
+  const pos = (e) => { const r = mv.getBoundingClientRect(); return [Math.max(0, Math.min(src.width - 1, ((e.clientX - r.left) / r.width) * src.width)), Math.max(0, Math.min(src.height - 1, ((e.clientY - r.top) / r.height) * src.height))]; };
+  const at = (x, y) => objs.findIndex((o) => o.A[Math.floor(y) * src.width + Math.floor(x)] > 127);
+  // 방향을 정하지 않고 누르기만 했을 때 : 예제는 안내 화살표, 내 사진은 세로로 긴 영역은 아래로, 넓은 영역은 옆으로
+  function auto(A, x, y) {
+    const w = src.width, h = src.height;
+    for (const q of info.tips || []) if (A[Math.floor(q[1] * h) * w + Math.floor(q[0] * w)] > 127) return [(q[2] - q[0]) * w, (q[3] - q[1]) * h];
+    let x0 = w, x1 = 0, y0 = h, y1 = 0; for (let b = 0; b < h; b += 2) for (let a = 0; a < w; a += 2) if (A[b * w + a] > 127) { x0 = Math.min(x0, a); x1 = Math.max(x1, a); y0 = Math.min(y0, b); y1 = Math.max(y1, b); }
+    return x1 - x0 > (y1 - y0) * 1.2 ? [big() * 0.05, 0] : [0, big() * 0.12];
+  }
+  mv.addEventListener("pointerdown", (e) => {
+    if (!src || !feat || busy || drag || saving || (e.pointerType === "mouse" && e.button)) return;
+    e.preventDefault(); try { mv.setPointerCapture(e.pointerId); } catch (x) {}
+    err.hide(); const [x, y] = pos(e); drag = { x0: x, y0: y, x1: x, y1: y, id: e.pointerId, my: turn };
+  });
+  mv.addEventListener("pointermove", (e) => { if (drag && e.pointerId === drag.id) [drag.x1, drag.y1] = pos(e); });
+  mv.addEventListener("pointercancel", () => { drag = null; });
+  mv.addEventListener("pointerup", async (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const d = drag, my = d.my, k = at(d.x0, d.y0); drag = null;
+    let vx = d.x1 - d.x0, vy = d.y1 - d.y0; const click = Math.hypot(vx, vy) < big() * 0.018;
+    if (k >= 0 && click) { drop(objs.splice(k, 1)[0]); return count(); } // 움직이는 부분을 한 번 누르면 멈춤
+    busy = true;
+    try {
+      let o = objs[k];
+      if (!o) {
+        say("영역을 찾는 중"); await AI.nextFrame();
+        const A = await find(d.x0 / src.width, d.y0 / src.height); if (my !== turn) return;
+        if (!A) { busy = false; return say("움직일 부분을 찾지 못했습니다. 다른 곳을 선택하세요"); }
+        o = { A, tex: fill(A), arrows: [], ph: Math.random(), amp: 0 }; objs.push(o); flash(A);
+      }
+      if (click) [vx, vy] = auto(o.A, d.x0, d.y0);
+      const L = Math.hypot(vx, vy), v = Math.max(0.012, Math.min(0.2, L / big())) * big(), a = [d.x0, d.y0, (vx / L) * v, (vy / L) * v];
+      if (o.arrows.length >= MAXA) o.arrows.shift();
+      o.arrows.push(a); order.push([o, a]); marks.push({ x0: d.x0, y0: d.y0, x1: d.x0 + vx, y1: d.y0 + vy, t: performance.now() }); count(true);
+    } catch (x) { console.error(x); err.show("실행 중 오류가 발생했습니다: " + (x.message || x)); }
+    finally { if (my === turn) busy = false; }
+  });
+  let order = [];
+  const drop = (o) => { gl.deleteTexture(o.tex); order = order.filter((q) => q[0] !== o); };
+  function count() {
+    if (!objs.length) { idle = performance.now(); return say("움직일 부분을 누른 채 흐르는 방향으로 끄세요"); }
+    say("다른 부분도 움직일 수 있습니다. 움직이는 부분을 한 번 누르면 멈춥니다");
+  }
+  function clear() { objs.forEach((o) => gl.deleteTexture(o.tex)); objs = []; order = []; marks = []; glow = drag = null; }
+  function fit() {
+    if (!src) return;
+    const w = $("#stage").clientWidth - 32, h = Math.max(260, innerHeight * 0.68);
+    mv.style.width = Math.min(w, (h * src.width) / src.height) + "px";
+  }
+
+  /* ---------- 조작 ---------- */
+  $("#undo").addEventListener("click", () => { if (busy || saving || !order.length) return; const [o, a] = order.pop(); o.arrows = o.arrows.filter((q) => q !== a); if (!o.arrows.length) { objs = objs.filter((q) => q !== o); drop(o); } count(); });
+  $("#reset").addEventListener("click", () => { if (src && !busy && !saving) { clear(); count(); } });
+  $("#speed").addEventListener("input", (e) => { const v = +e.target.value; rate = [0.35, 0.6, 1, 1.6, 2.4][v]; $("#spv").textContent = ["아주 느리게", "느리게", "보통", "빠르게", "아주 빠르게"][v]; });
+  const TYPE = window.MediaRecorder && view.captureStream ? ["video/mp4;codecs=avc1.640028", "video/mp4", "video/webm;codecs=vp9", "video/webm"].find((t) => MediaRecorder.isTypeSupported(t)) : "";
+  $("#save").hidden = !TYPE;
+  $("#save").addEventListener("click", () => {
+    if (!src || saving) return;
+    if (!objs.length) return say("움직일 부분을 먼저 정하세요");
+    const b = $("#save"), part = [], m = new MediaRecorder(view.captureStream(30), { mimeType: TYPE, videoBitsPerSecond: 8e6 }); let n = 5;
+    saving = b.disabled = true; b.textContent = `저장하는 중 ${n}초`;
+    m.ondataavailable = (e) => e.data.size && part.push(e.data);
+    m.onstop = () => {
+      const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob(part, { type: TYPE.split(";")[0] })); a.download = "움직이는_사진." + (TYPE.includes("mp4") ? "mp4" : "webm"); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      saving = b.disabled = false; b.textContent = "동영상 저장";
+    };
+    m.start(500); const t = setInterval(() => { if (--n) b.textContent = `저장하는 중 ${n}초`; else { clearInterval(t); m.stop(); } }, 1000);
+  });
+  window.addEventListener("resize", fit);
+  if (!gl) err.show("이 브라우저에서는 실행할 수 없습니다. 크롬이나 엣지를 사용하세요"); else requestAnimationFrame(render);
+
+  // tips : 안내 화살표 [시작 x, y, 끝 x, y] (사진 크기에 대한 비율)
+  const S = (id, label, ...tips) => ({ src: DIR + id + ".jpg", feature: DIR + id + ".bin", label, tips });
+  AI.setupPicker({
+    drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1280,
+    samples: [
+      S("waterfall", "폭포와 구름", [0.735, 0.35, 0.72, 0.52], [0.2, 0.12, 0.27, 0.12]),
+      S("fire", "모닥불", [0.66, 0.56, 0.66, 0.42], [0.62, 0.28, 0.62, 0.13]),
+      S("wave", "큰 파도", [0.52, 0.45, 0.42, 0.38]),
+      S("aurora", "오로라", [0.45, 0.3, 0.54, 0.36]),
+      S("creek", "숲속의 계곡", [0.5, 0.3, 0.5, 0.4], [0.4, 0.62, 0.3, 0.72]),
+      S("sunflower", "해바라기밭과 구름", [0.4, 0.2, 0.48, 0.2]),
+      S("cloudsea", "구름바다", [0.3, 0.85, 0.4, 0.85]),
+      S("river", "강과 구름", [0.52, 0.85, 0.42, 0.96], [0.6, 0.12, 0.68, 0.12]),
+    ],
+    onImage: async (c, f) => {
+      if (!gl || saving) return;
+      const my = ++turn; err.hide(); clear(); busy = false; feat = null; info = f || {};
+      if (c.width % 2 || c.height % 2) { const e = makeCanvas(c.width & ~1 || 2, c.height & ~1 || 2); e.getContext("2d").drawImage(c, 0, 0); c = e; } // 동영상으로 저장하려면 짝수 크기여야 함
+      src = c; view.width = over.width = c.width; view.height = over.height = c.height;
+      if (base) gl.deleteTexture(base); base = texture(new Uint8Array(c.getContext("2d").getImageData(0, 0, c.width, c.height).data.buffer), c.width, c.height);
+      $("#empty").hidden = true; $("#out").hidden = false; fit(); AI.toStage(); $("#status").innerHTML = "";
+      try {
+        loader.show("불러오는 중", info.feature ? "처음 한 번 6MB" : "", 0);
+        const a = info.feature ? await readFeature(info.feature) : await makeFeature(c);
+        loader.show("불러오는 중", "", 0); await AI.loadModel(DEC, (p) => loader.progress(p));
+        if (my !== turn) return;
+        feat = a; loader.hide(); count();
+      } catch (e) { if (my === turn) { console.error(e); loader.hide(); err.show("실행 중 오류가 발생했습니다: " + (e.message || e)); } }
+    },
+    onError: (m) => err.show(m),
+  });
+})();
+</script>
+</body>
+</html>

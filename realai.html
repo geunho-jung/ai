@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI가 만든 사진 구별하기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .ask { font-size: 21px; font-weight: 800; margin: 2px 0 14px; text-align: center; }
+  .ask b { color: var(--accent-dark); }
+  .head2 { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; font-weight: 800; color: var(--muted); }
+  .head2 b { color: var(--accent-dark); font-size: 20px; margin-left: 6px; }
+  .duel { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .shot { position: relative; padding: 0; border: 4px solid transparent; border-radius: 14px; overflow: hidden; cursor: pointer; background: var(--soft); aspect-ratio: 3 / 2; display: block; width: 100%; }
+  .shot img { width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 9px; }
+  .shot:hover:not(:disabled) { border-color: #d3cec5; }
+  .shot:disabled { cursor: default; }
+  .shot.ai { border-color: var(--accent); } .shot.real { border-color: #2f9e6d; }
+  .shot span { position: absolute; left: 10px; top: 10px; padding: 4px 13px; border-radius: 999px; color: #fff; font-weight: 800; font-size: 15px; background: #2f9e6d; }
+  .shot.ai span { background: var(--accent-dark); }
+  .shot i { position: absolute; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--accent-dark), inset 0 0 0 1px var(--accent-dark); border-radius: 50%; pointer-events: none; }
+  .foot { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-top: 14px; min-height: 56px; }
+  .foot p { margin: 0; font-size: 16px; } .foot p b { margin-right: 8px; }
+  .foot .btn { flex: none; }
+  .good { color: #23805a; } .bad { color: var(--accent-dark); }
+  .end { text-align: center; padding: 18px 0 4px; }
+  .end h3 { font-size: 30px; margin: 0 0 4px; }
+  .end p { margin: 0 0 12px; }
+  .review { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 20px; }
+  .review div { font-size: 13.5px; font-weight: 800; }
+  .review img { width: 100%; aspect-ratio: 3 / 2; object-fit: cover; border-radius: 8px; display: block; margin-bottom: 4px; }
+  @media (max-width: 640px) { .duel { grid-template-columns: 1fr; gap: 10px; } .review { grid-template-columns: repeat(2, 1fr); } .foot { flex-direction: column; align-items: stretch; } }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>AI가 만든 사진 구별하기</h1></header>
+<main class="page wide">
+  <section class="main">
+    <div class="stage" id="stage">
+      <div id="game">
+        <div class="head2"><span id="no"></span><span>정답<b id="sc">0</b></span></div>
+        <p class="ask"><b>AI가 만든 사진</b>을 선택하세요</p>
+        <div class="duel" id="duel"></div>
+        <div class="foot"><p id="say"></p><button class="btn" id="next" type="button" hidden>다음 문제</button></div>
+      </div>
+      <div id="end" hidden></div>
+    </div>
+    <section class="card tips"><h3>살펴볼 부분</h3>
+      <ul>
+        <li><b>글자와 숫자</b>간판이나 배에 적힌 글자를 읽을 수 있는지</li>
+        <li><b>이어지는 부분</b>다리, 날개, 줄이 끊기거나 엉켜 있는지</li>
+        <li><b>반복되는 무늬</b>창문이나 꽃이 지나치게 고른지</li>
+        <li><b>빛과 그림자</b>빛과 그림자의 방향이 서로 맞는지</li>
+      </ul>
+    </section>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">확산 모델</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>글로 적은 설명에 맞추어 사진을 만드는 기술. 무작위 <b>노이즈</b>에서 시작하여 노이즈를 조금씩 지우며 사진으로 바꾸어 감.</li>
+        <li>수많은 사진에 노이즈를 더하고 다시 지우는 과정을 되풀이하며 학습.</li>
+        <li>눈으로 구별하기는 점점 어려워지고 있음. <b>누가 어디에 올린 사진인지</b> 확인하는 습관이 필요함.</li>
+        <li>의료에서는 자료가 적은 질병의 영상을 만들어 AI의 학습에 보태는 연구에 사용.</li>
+        <li>모델 : FLUX.2 klein (Black Forest Labs). 실제 사진 : Pexels</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script src="assets/samples/realai/quiz.js"></script>
+<script>
+(function () {
+  // 문제는 assets/samples/realai/quiz.js 에 있음
+  const Q = window.QUIZ, N = 5, D = "assets/samples/realai/", $ = AI.$;
+  let order = [], at = 0, score = 0, hist = [];
+  const shuffle = (a) => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  function start() {
+    order = shuffle(Q.slice()).slice(0, N).map((q) => ({ ...q, left: Math.random() < 0.5 }));
+    at = 0; score = 0; hist = []; $("#end").hidden = true; $("#game").hidden = false; ask();
+  }
+  const preload = (q) => q && ["ai", "real"].forEach((k) => { new Image().src = `${D}${q.id}_${k}.jpg`; });
+  function ask() {
+    const q = order[at]; preload(order[at + 1]);
+    $("#no").textContent = `${at + 1} / ${N}`; $("#sc").textContent = score; $("#say").textContent = ""; $("#next").hidden = true;
+    $("#duel").textContent = "";
+    for (const k of q.left ? ["ai", "real"] : ["real", "ai"]) {
+      const b = document.createElement("button"); b.type = "button"; b.className = "shot"; b.dataset.k = k;
+      b.innerHTML = `<img src="${D}${q.id}_${k}.jpg" alt="${q.name}">`; b.addEventListener("click", () => pick(k)); $("#duel").appendChild(b);
+    }
+  }
+  function pick(k) {
+    const q = order[at], ok = k === "ai"; score += ok; hist.push({ q, ok });
+    AI.$$(".shot").forEach((b) => {
+      const ai = b.dataset.k === "ai";
+      b.disabled = true; b.classList.add(b.dataset.k); b.insertAdjacentHTML("beforeend", `<span>${ai ? "AI" : "실제"}</span>`);
+      if (ai && q.at) { const [x, y, w, h] = q.at; b.insertAdjacentHTML("beforeend", `<i style="left:${x * 100}%;top:${y * 100}%;width:${w * 100}%;height:${h * 100}%"></i>`); }
+    });
+    $("#sc").textContent = score;
+    $("#say").innerHTML = `<b class="${ok ? "good" : "bad"}">${ok ? "정답" : "오답"}</b> ${q.hint}`;
+    $("#next").hidden = false; $("#next").textContent = at === N - 1 ? "결과 보기" : "다음 문제";
+  }
+  $("#next").addEventListener("click", () => { at++; if (at < N) ask(); else finish(); });
+  function finish() {
+    $("#game").hidden = true; const E = $("#end"); E.hidden = false;
+    const t = score === 5 ? "모두 구별했습니다." : score === 4 ? "대부분 구별했습니다." : score >= 2 ? "무작위로 골랐을 때와 비슷한 점수입니다. 그만큼 구별하기 어렵습니다." : "AI가 만든 사진을 실제 사진으로 판단한 경우가 더 많았습니다.";
+    E.innerHTML = `<div class="end"><h3>${N}문제 중 ${score}문제 정답</h3><p>${t}</p><button class="btn" id="again" type="button">다시 하기</button><div class="review"></div></div>`;
+    hist.forEach((h) => AI.$(".review", E).insertAdjacentHTML("beforeend", `<div class="${h.ok ? "good" : "bad"}"><img src="${D}${h.q.id}_ai.jpg" alt="${h.q.name}">${h.q.name} : ${h.ok ? "정답" : "오답"}</div>`));
+    $("#again").addEventListener("click", start);
+  }
+  start();
+})();
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>나만의 AI 만들기</title>
+<title>사진 분류 모델 학습시키기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 <style>
   .step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12.5px; margin-right: 7px; vertical-align: 1px; }
@@ -37,14 +37,14 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>나만의 AI 만들기</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진 분류 모델 학습시키기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
-      <h2><span class="step">1</span>무엇을 구분할까요?</h2>
+      <h2><span class="step">1</span>구분할 대상</h2>
       <div class="tabs" id="setSel">
-        <button class="on" data-s="pet" type="button">고양이 vs 강아지</button>
+        <button class="on" data-s="pet" type="button">고양이와 강아지</button>
         <button data-s="xray" type="button">폐 X-ray</button>
       </div>
     </section>
@@ -61,19 +61,8 @@
     <section>
       <h2><span class="step">3</span>검증하기</h2>
       <button class="btn block" id="testBtn" type="button" disabled>검증하기</button>
-      <p class="small" style="margin:8px 0 0">학습에 쓰지 않은 시험 사진 40장으로 점수를 매겨요.</p>
+      <p class="small" style="margin:8px 0 0">학습에 사용하지 않은 사진 40장으로 정확도를 계산합니다.</p>
       <p class="small" id="prep" style="margin:6px 0 0"></p>
-    </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">전이학습</div>
-      <span class="field">머신러닝 · 적은 사진으로 학습하기</span>
-      <ul>
-        <li>처음부터 학습하려면 사진이 수만 장 필요해요. 그래서 <b>이미 1000종류를 배운 AI</b>(YOLO11n-cls)의 눈을 빌려 써요.</li>
-        <li>그 AI가 사진마다 뽑은 <b>특징 숫자 1280개</b>를 가지고, 두 종류를 나누는 <b>마지막 판단 부분만</b> 새로 학습해요.</li>
-        <li>그래서 사진 몇십 장, 몇 초 만에 나만의 AI를 만들 수 있어요.</li>
-        <li>사진: 고양이 · 강아지(Kaggle Dogs vs. Cats), 소아 흉부 X-ray(Kermany 외, 2018)</li>
-      </ul>
     </section>
   </aside>
 
@@ -84,12 +73,12 @@
 
     <div class="card stage" id="stage" style="min-height:0">
       <h3>학습 결과</h3>
-      <div id="trainInfo" class="small">왼쪽 <b>2</b>번 '학습하기'를 누르세요.</div>
+      <div id="trainInfo" class="small">'학습하기'를 누르면 결과가 표시됩니다.</div>
     </div>
 
     <div class="card" id="testCard">
       <h3>검증 결과<span class="sub" id="testSub"></span></h3>
-      <div id="testEmpty" class="small">학습한 뒤 왼쪽 <b>3</b>번 '검증하기'를 누르세요.</div>
+      <div id="testEmpty" class="small">학습한 뒤 '검증하기'를 누르면 결과가 표시됩니다.</div>
       <div id="testOut" hidden>
         <div class="score" id="score"></div>
         <div class="subh" id="wrongTitle"></div>
@@ -100,7 +89,7 @@
     </div>
 
     <div class="card">
-      <h3>내 사진으로 시험하기</h3>
+      <h3>다른 사진으로 시험하기</h3>
       <div class="mine">
         <div>
           <div class="drop" id="drop"><b>사진 넣기</b>끌어다 놓기 · 클릭 · 복사 후 Ctrl+V</div>
@@ -109,24 +98,35 @@
           <canvas id="mineView" hidden></canvas>
         </div>
         <div>
-          <div class="answer">AI의 대답<b id="ans">-</b></div>
+          <div class="answer">AI의 예측<b id="ans">-</b></div>
           <div class="bars" id="bars" style="margin-top:12px"></div>
         </div>
       </div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">전이학습</div><span class="field">머신러닝</span></div>
+      <ul>
+        <li>이미 <b>1000종류를 학습한 AI</b>를 가져와 새로운 문제에 맞게 다시 학습시키는 방법.</li>
+        <li>사진의 특징을 찾는 부분은 그대로 사용하고, 두 종류를 구분하는 <b>마지막 부분만</b> 새로 학습함.</li>
+        <li>처음부터 학습하려면 사진이 수만 장 필요하지만, 전이학습은 수십 장과 몇 초로도 가능함.</li>
+        <li>의료영상은 많이 모으기 어려워 전이학습을 자주 사용. X-ray 판별은 교육용 예시이며 실제 진단이 아님.</li>
+        <li>모델 : YOLO11n-cls (Ultralytics, 2024). 사진 : Kaggle Dogs vs. Cats, 소아 흉부 X-ray (Kermany 외, 2018)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script src="assets/js/yolo.js"></script>
 <script>
 (async function () {
   const MODEL = "models/yolo11n-cls.onnx";
   const DIR = "assets/teach/";
   const GOAL = {
-    pet: "사진을 보고 <b>고양이</b>인지 <b>강아지</b>인지 맞히는 AI를 직접 학습시켜요.",
-    xray: "가슴 X-ray 사진을 보고 <b>정상</b>인지 <b>폐렴</b>인지 맞히는 AI를 직접 학습시켜요. 폐렴이 있으면 폐가 뿌옇게 보여요.",
+    pet: "<b>고양이</b> 사진과 <b>강아지</b> 사진을 구분하는 모델을 학습시킵니다.",
+    xray: "가슴 X-ray에서 <b>정상</b>과 <b>폐렴</b>을 구분하는 모델을 학습시킵니다. 폐렴이 있으면 폐가 뿌옇게 보입니다.",
   };
   const $ = AI.$;
   const err = AI.errorBox($("#err"));
@@ -165,7 +165,7 @@
     if (!data) return;
     const all = data.flatMap((c) => c.test.concat(c.train));
     const done = all.filter((it) => featCache[it.key]).length;
-    $("#prep").textContent = done < all.length ? `사진 미리 살펴보는 중 ${done} / ${all.length}` : "";
+    $("#prep").textContent = done < all.length ? `사진 미리 분석하는 중 ${done} / ${all.length}` : "";
   }
 
   /* 사진 묶음(한 장에 100장) : 앞 20장은 시험용, 나머지 80장은 학습용
@@ -196,9 +196,9 @@
   function resetResults() {
     clf = null;
     $("#testBtn").disabled = true;
-    $("#trainInfo").innerHTML = "왼쪽 <b>2</b>번 '학습하기'를 누르세요.";
+    $("#trainInfo").innerHTML = "'학습하기'를 누르면 결과가 표시됩니다.";
     $("#testOut").hidden = true; $("#testEmpty").hidden = false; $("#testSub").textContent = "";
-    $("#ans").textContent = mineFeat ? "먼저 학습하기" : "-"; $("#bars").innerHTML = "";
+    $("#ans").textContent = mineFeat ? "학습 전" : "-"; $("#bars").innerHTML = "";
   }
 
   async function prepare() {
@@ -208,7 +208,7 @@
     $("#goal").innerHTML = GOAL[setName];
     const want = setName;
     let d;
-    try { d = await loadSet(want); } catch (e) { err.show("사진을 불러오지 못했어요."); return; }
+    try { d = await loadSet(want); } catch (e) { err.show("사진을 불러오지 못했습니다."); return; }
     if (want !== setName) return; // 그 사이에 다른 데이터를 고른 경우
     data = d;
     $("#trainBtn").disabled = false;
@@ -249,9 +249,9 @@
     try {
       const items = data.flatMap((c, ci) => c.train.slice(0, nTrain).map((it) => [it, ci]));
       let k = 0;
-      loader.show("학습 사진 살펴보는 중", `0 / ${items.length}`);
+      loader.show("학습 사진 분석하는 중", `0 / ${items.length}`);
       const X = [];
-      for (const [it] of items) { X.push(await featOf(it)); loader.show("학습 사진 살펴보는 중", `${++k} / ${items.length}`); }
+      for (const [it] of items) { X.push(await featOf(it)); loader.show("학습 사진 분석하는 중", `${++k} / ${items.length}`); }
       if (X.some((x) => !x)) { loader.hide(); return; }
       loader.show("학습하는 중");
       await AI.sleep(50);
@@ -262,11 +262,11 @@
       $("#trainInfo").innerHTML = `<span class="pill accent">학습 완료</span> <span class="pill">학습 사진 ${items.length}장 (종류마다 ${nTrain}장)</span> <span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
       $("#testBtn").disabled = false;
       $("#testOut").hidden = true; $("#testEmpty").hidden = false; $("#testSub").textContent = "";
-      $("#testEmpty").innerHTML = "이제 왼쪽 <b>3</b>번 '검증하기'를 누르세요.";
+      $("#testEmpty").innerHTML = "'검증하기'를 누르면 결과가 표시됩니다.";
       showMine();
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("학습 중 문제가 생겼어요: " + (e.message || e));
+      err.show("학습 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
 
@@ -280,31 +280,31 @@
       const total = data.reduce((s, c) => s + c.test.length, 0);
       for (const [ci, c] of data.entries()) {
         for (const f of c.test) {
-          $("#testEmpty").textContent = `시험 보는 중 ${++n} / ${total}`;
+          $("#testEmpty").textContent = `검증하는 중 ${++n} / ${total}`;
           const { probs, best } = clf.predict(await featOf(f));
           (best === ci ? right : wrong).push({ f, said: data[best].name, p: probs[best] });
         }
       }
       const fig = (r, ok) => `<figure class="${ok ? "" : "bad"}"><i class="tile" style="${r.f.css}"></i><figcaption>${ok ? "맞음" : "틀림"}: ${r.said}<span>${AI.pct(r.p)}</span></figcaption></figure>`;
       const ok = right.length;
-      $("#score").textContent = `${total}장 중 ${ok}장 맞힘 · ${Math.round((ok / total) * 100)}점`;
+      $("#score").textContent = `${total}장 중 ${ok}장 맞힘, 정확도 ${Math.round((ok / total) * 100)}%`;
       $("#testSub").textContent = `종류마다 ${nTrain}장 학습`;
-      $("#wrongTitle").innerHTML = wrong.length ? `틀린 사진 ${wrong.length}장 <span class="note">사진 아래 글자는 AI가 답한 것이에요</span>` : "틀린 사진이 없어요!";
+      $("#wrongTitle").innerHTML = wrong.length ? `틀린 사진 ${wrong.length}장 <span class="note">사진 아래는 AI의 예측</span>` : "틀린 사진 없음";
       $("#wrong").innerHTML = wrong.map((r) => fig(r, false)).join("");
       // 맞힌 사진은 종류마다 3장씩만
       $("#right").innerHTML = data.flatMap((c) => right.filter((r) => c.test.includes(r.f)).slice(0, 3)).map((r) => fig(r, true)).join("");
       $("#testEmpty").hidden = true; $("#testOut").hidden = false;
     } catch (e) {
       console.error(e);
-      err.show("검증 중 문제가 생겼어요: " + (e.message || e));
+      err.show("검증 중 오류가 발생했습니다: " + (e.message || e));
     }
     $("#testBtn").disabled = !clf;
   }
 
-  /* 내 사진으로 시험하기 */
+  /* 다른 사진으로 시험하기 */
   function showMine() {
     if (!mineFeat) return;
-    if (!clf || !data) { $("#ans").textContent = "먼저 학습하기"; $("#bars").innerHTML = ""; return; }
+    if (!clf || !data) { $("#ans").textContent = "학습 전"; $("#bars").innerHTML = ""; return; }
     const { probs, best } = clf.predict(mineFeat);
     $("#ans").textContent = data[best].name;
     $("#bars").innerHTML = data.map((c, i) => `<div class="it ${i === best ? "top" : ""}"><div class="name">${c.name}</div><div class="val">${AI.pct(probs[i])}</div><div class="track"><i style="width:${(probs[i] * 100).toFixed(1)}%"></i></div></div>`).join("");
@@ -341,7 +341,7 @@
     loader.show("AI 모델 불러오는 중", "11MB", 0);
     await AI.loadModel(MODEL, (p) => loader.progress(p));
     loader.hide();
-  } catch (e) { loader.hide(); err.show("데이터나 모델을 불러오지 못했어요: " + (e.message || e)); return; }
+  } catch (e) { loader.hide(); err.show("데이터나 모델을 불러오지 못했습니다: " + (e.message || e)); return; }
   prepare();
 })();
 </script>

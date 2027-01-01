@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진에서 물체 지우기 · AI와 컴퓨터 비전 실습</title>
+<link rel="stylesheet" href="assets/css/style.css">
+<style>
+  .paint { position: relative; margin: 0 auto; max-width: 100%; border-radius: 8px; overflow: hidden; touch-action: none; cursor: none; user-select: none; -webkit-user-select: none; }
+  .paint canvas { display: block; width: 100%; height: auto; }
+  .paint #mask { position: absolute; inset: 0; height: 100%; opacity: .55; }
+  .paint #ring { position: absolute; border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.5); border-radius: 50%; transform: translate(-50%, -50%); pointer-events: none; }
+  .tools { margin-top: 12px; justify-content: space-between; }
+  .tools .btn { min-height: 44px; }
+  @media (max-width: 640px) { .tools, .tools .row { gap: 6px; } .tools .btn { padding: 10px 11px; } }
+</style>
+</head>
+<body>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진에서 물체 지우기</h1></header>
+<main class="page">
+  <aside class="side">
+    <section><h2>사진</h2><div id="picker"></div></section>
+    <section><h2>붓</h2>
+      <div class="ctrl"><label>크기 <b id="sizeV">40</b></label><input type="range" id="size" min="10" max="120" value="40"></div>
+    </section>
+  </aside>
+  <section class="main">
+    <div class="error" id="err"></div>
+    <div class="stage" id="stage">
+      <div class="status" id="status"></div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
+      <div id="edit" hidden>
+        <div class="paint" id="paint"><canvas id="view"></canvas><canvas id="mask"></canvas><div id="ring" hidden></div></div>
+        <div class="row tools">
+          <div class="row"><button class="btn ghost" id="undo" type="button">되돌리기</button><button class="btn ghost" id="clear" type="button">모두 취소</button></div>
+          <button class="btn" id="go" type="button" disabled>지우기</button>
+        </div>
+      </div>
+      <div id="out" hidden>
+        <div id="cmp"></div>
+        <div class="row tools">
+          <span class="small hint">가운데 막대를 움직여 비교할 수 있습니다.</span>
+          <div class="row"><button class="btn ghost" id="back" type="button">이전으로</button><button class="btn" id="more" type="button">이어서 지우기</button><button class="btn ghost" id="save" type="button">결과 저장</button></div>
+        </div>
+      </div>
+    </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">인페인팅</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>비어 있는 영역을 주변의 색과 무늬에 <b>어울리는 장면으로 채우는</b> 기술.</li>
+        <li>사진의 일부를 가린 뒤 원래 모습으로 채우는 과정을 되풀이하며 학습.</li>
+        <li>뒤에 실제로 있던 물체를 알아내지는 못함. 결과는 AI가 <b>새로 그린 장면</b>임.</li>
+        <li>하늘, 풀밭, 바다처럼 배경이 단순할수록 결과가 좋음. 그림자까지 칠하면 더 자연스러움.</li>
+        <li>의료에서는 CT에서 금속 때문에 가려진 부분을 채우는 연구에 사용.</li>
+        <li>모델 : MI-GAN (Picsart, 2023)</li>
+      </ul>
+    </section>
+  </section>
+</main>
+<script src="lib/ort/ort.wasm.min.js"></script>
+<script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
+<script>
+(async function () {
+  // MI-GAN (칠한 곳을 주변과 어울리게 다시 그리는 생성 AI)
+  const MODEL = ["models/migan/migan.part0", "models/migan/migan.part1"];
+  const $ = AI.$;
+  $("#picker").innerHTML = AI.pickerHTML();
+  const err = AI.errorBox($("#err")), loader = AI.loader($("#stage")), cmp = AI.compare($("#cmp"));
+  const view = $("#view"), mask = $("#mask"), paint = $("#paint"), ring = $("#ring");
+  let origin = null, cur = null, prev = null, strokes = [], stroke = null, guide = null;
+
+  const TIP = '<span class="pill accent">지울 부분을 마우스나 손가락으로 칠하세요</span>';
+  // 화면에 맞는 크기 : 세로로 긴 사진이 화면을 넘지 않게
+  function fit() {
+    if (!cur) return;
+    const w = $("#stage").clientWidth - 32, h = Math.max(260, innerHeight * 0.66);
+    paint.style.width = Math.min(w, (h * cur.width) / cur.height) + "px";
+  }
+  function edit(c) {
+    cur = c; strokes = []; stroke = null;
+    for (const k of [view, mask]) { k.width = c.width; k.height = c.height; }
+    view.getContext("2d").drawImage(c, 0, 0);
+    $("#empty").hidden = true; $("#out").hidden = true; $("#edit").hidden = false;
+    $("#status").innerHTML = TIP;
+    fit(); draw();
+  }
+  function lines(g, color) {
+    g.strokeStyle = g.fillStyle = color; g.lineCap = g.lineJoin = "round";
+    for (const s of strokes) {
+      g.lineWidth = s.r * 2;
+      g.beginPath(); g.arc(s.p[0][0], s.p[0][1], s.r, 0, 7); g.fill();
+      g.beginPath(); s.p.forEach((q, i) => (i ? g.lineTo(q[0], q[1]) : g.moveTo(q[0], q[1]))); g.stroke();
+    }
+  }
+  function draw() {
+    const g = mask.getContext("2d");
+    g.clearRect(0, 0, mask.width, mask.height);
+    lines(g, "#ff3b2f");
+    // 예제 사진 : 어디를 칠하면 좋은지 점선으로 알려 줌
+    if (guide && !strokes.length) {
+      const L = Math.max(mask.width, mask.height);
+      g.setLineDash([L / 70, L / 90]); g.lineWidth = L / 220; g.strokeStyle = "#fff"; g.shadowColor = "#000"; g.shadowBlur = L / 160;
+      const [x, y, rx, ry] = guide;
+      g.beginPath(); g.ellipse(x * mask.width, y * mask.height, rx * mask.width, ry * mask.height, 0, 0, 7); g.stroke();
+      g.setLineDash([]); g.shadowBlur = 0;
+    }
+    $("#go").disabled = $("#undo").disabled = $("#clear").disabled = !strokes.length;
+  }
+  const scale = () => cur.width / paint.getBoundingClientRect().width;
+  const at = (e) => { const r = paint.getBoundingClientRect(), s = scale(); return [(e.clientX - r.left) * s, (e.clientY - r.top) * s]; };
+  function moveRing(e) {
+    const r = paint.getBoundingClientRect(), d = +$("#size").value;
+    ring.hidden = false; ring.style.width = ring.style.height = d + "px";
+    ring.style.left = e.clientX - r.left + "px"; ring.style.top = e.clientY - r.top + "px";
+  }
+  paint.addEventListener("pointerdown", (e) => {
+    if (!cur || (e.pointerType === "mouse" && e.button)) return;
+    e.preventDefault();
+    try { paint.setPointerCapture(e.pointerId); } catch (_) {}
+    stroke = { r: (+$("#size").value / 2) * scale(), p: [at(e)] };
+    strokes.push(stroke); moveRing(e); draw();
+  });
+  paint.addEventListener("pointermove", (e) => { moveRing(e); if (stroke) { stroke.p.push(at(e)); draw(); } });
+  for (const k of ["pointerup", "pointercancel"]) paint.addEventListener(k, () => { stroke = null; });
+  paint.addEventListener("pointerleave", () => { ring.hidden = true; });
+  $("#size").addEventListener("input", () => { $("#sizeV").textContent = $("#size").value; });
+  $("#undo").addEventListener("click", () => { strokes.pop(); draw(); });
+  $("#clear").addEventListener("click", () => { strokes = []; draw(); });
+
+  async function run() {
+    if (!strokes.length) return;
+    err.hide(); $("#go").disabled = true;
+    try {
+      loader.show("AI 모델 불러오는 중", "28MB", 0);
+      const m = await AI.loadModel(MODEL, (p) => loader.progress(p));
+      loader.show("지운 자리를 새로 그리는 중");
+      await AI.nextFrame(); await AI.sleep(30);
+      const w = cur.width, h = cur.height, n = w * h;
+      const px = cur.getContext("2d", { willReadFrequently: true }).getImageData(0, 0, w, h).data;
+      const mc = document.createElement("canvas"); mc.width = w; mc.height = h;
+      const mg = mc.getContext("2d", { willReadFrequently: true }); lines(mg, "#000");
+      const ma = mg.getImageData(0, 0, w, h).data;
+      const x = new Uint8Array(3 * n), k = new Uint8Array(n);
+      for (let i = 0; i < n; i++) {
+        x[i] = px[i * 4]; x[n + i] = px[i * 4 + 1]; x[2 * n + i] = px[i * 4 + 2];
+        k[i] = ma[i * 4 + 3] > 40 ? 0 : 255; // 0 = 지울 곳
+      }
+      const t0 = performance.now();
+      const res = (await m.run({ image: new ort.Tensor("uint8", x, [1, 3, h, w]), mask: new ort.Tensor("uint8", k, [1, 1, h, w]) }))[m.outputNames[0]];
+      const ms = performance.now() - t0, y = res.data;
+      const o = document.createElement("canvas"); o.width = w; o.height = h;
+      const og = o.getContext("2d"), oi = og.createImageData(w, h);
+      for (let i = 0; i < n; i++) { for (let c = 0; c < 3; c++) oi.data[i * 4 + c] = y[c * n + i]; oi.data[i * 4 + 3] = 255; }
+      og.putImageData(oi, 0, 0);
+      prev = cur; cur = o; guide = null; loader.hide(); show(ms);
+    } catch (e) {
+      console.error(e); loader.hide(); draw();
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
+    }
+  }
+  function show(ms) {
+    $("#edit").hidden = true; $("#out").hidden = false;
+    cmp.set(origin, cur, "원본", "지운 결과");
+    if (ms) sweep();
+    if (ms) $("#status").innerHTML = `<span class="pill accent">지우기 완료</span><span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
+  }
+  // 막대가 오른쪽에서 왼쪽으로 지나가며 지운 결과를 보여 줌
+  async function sweep() {
+    const el = $("#cmp"), t0 = performance.now();
+    const put = (p) => { const r = el.getBoundingClientRect(); for (const k of ["pointerdown", "pointerup"]) el.dispatchEvent(new PointerEvent(k, { clientX: r.left + r.width * p, pointerId: 99 })); };
+    let stop = false; el.addEventListener("pointerdown", (e) => { if (e.isTrusted) stop = true; });
+    for (;;) { const t = Math.min(1, (performance.now() - t0) / 1100); if (stop) return; put(1 - 0.97 * t * t * (3 - 2 * t)); if (t === 1) return; await AI.nextFrame(); }
+  }
+  $("#go").addEventListener("click", run);
+  $("#more").addEventListener("click", () => edit(cur));
+  $("#back").addEventListener("click", () => prev && edit(prev));
+  $("#save").addEventListener("click", () => AI.download(cur, "AI_지우개.png"));
+  window.addEventListener("resize", () => { fit(); if (!$("#out").hidden) show(); });
+
+  AI.setupPicker({
+    drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1024,
+    samples: [
+      { src: "assets/samples/eraser/beach.jpg", label: "해변의 두 사람", guide: [0.145, 0.82, 0.085, 0.17] },
+      { src: "assets/samples/eraser/balloons.jpg", label: "노란 열기구", guide: [0.355, 0.73, 0.09, 0.15] },
+      { src: "assets/samples/eraser/lake.jpg", label: "호수의 배", guide: [0.54, 0.70, 0.11, 0.09] },
+      { src: "assets/samples/eraser/park.jpg", label: "공원의 의자", guide: [0.16, 0.73, 0.13, 0.10] },
+    ],
+    onImage: async (c, info) => { err.hide(); origin = c; prev = null; guide = info.guide || null; edit(c); AI.toStage(); },
+    onError: (m) => err.show(m),
+  });
+})();
+</script>
+</body>
+</html>

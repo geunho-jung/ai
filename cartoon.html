@@ -3,16 +3,16 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사진을 만화로</title>
+<title>사진을 만화로 바꾸기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진을 만화로</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>사진을 만화로 바꾸기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
-      <h2>어떤 사진인가요?</h2>
+      <h2>사진의 종류</h2>
       <div class="tabs" id="styleSel">
         <button class="on" data-s="face" type="button">인물 사진</button>
         <button data-s="scene" type="button">풍경 사진</button>
@@ -23,40 +23,40 @@
       <h2>사진</h2>
       <div id="picker"></div>
     </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">AnimeGANv2</div>
-      <span class="field">생성 AI · 그림체 바꾸기</span>
-      <ul>
-        <li><b>GAN</b>(생성적 적대 신경망)으로 학습했어요. 그림을 만드는 AI와 "진짜 만화 같은지" 심사하는 AI가 서로 경쟁하면서 실력이 늘어요.</li>
-        <li><b>인물용</b>: 얼굴 사진과 만화풍 얼굴 그림으로 학습해서, 얼굴을 만화 주인공처럼 바꿔요.</li>
-        <li><b>풍경용</b>: 일본 애니메이션 영화 장면으로 학습해서, 거리 · 하늘 · 나무를 애니메이션 배경처럼 바꿔요.</li>
-        <li>사진의 구도는 그대로 두고 <b>색과 선, 질감</b>만 바꾸는 것이 핵심이에요.</li>
-      </ul>
-    </section>
   </aside>
 
   <section class="main">
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
       <div class="status" id="status"></div>
-      <div class="empty" id="empty">예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <div id="out" hidden>
         <div id="cmp"></div>
-        <div class="row" style="margin-top:12px;justify-content:flex-end"><button class="btn ghost" id="save" type="button">결과 저장</button></div>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><span class="small hint">가운데 막대를 움직여 비교할 수 있습니다.</span><button class="btn ghost" id="save" type="button">결과 저장</button></div>
       </div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">이미지 변환 (GAN)</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>사진의 구도는 그대로 두고 <b>색과 선, 질감</b>을 만화처럼 바꾸는 기술.</li>
+        <li><b>GAN</b>(생성적 적대 신경망) : 그림을 만드는 AI와 진짜 만화인지 판별하는 AI가 서로 경쟁하며 학습하는 방법.</li>
+        <li><b>인물용</b>은 얼굴 사진과 만화풍 얼굴 그림으로, <b>풍경용</b>은 애니메이션 영화의 장면으로 학습. 학습한 그림에 따라 결과의 분위기가 달라짐.</li>
+        <li>의료에서는 MRI 영상을 CT와 비슷한 영상으로 바꾸는 연구에 같은 종류의 기술을 사용.</li>
+        <li>모델 : AnimeGANv2 (2020)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script>
 (async function () {
   // AnimeGANv2 (사진 → 만화 그림체로 바꾸는 생성 AI)
   const MODELS = { face: "models/cartoon_face.onnx", scene: "models/cartoon_scene.onnx" };
   const NAMES = { face: "만화 얼굴", scene: "애니메이션 배경" };
-  const HELP = { face: "얼굴이 크게 나온 사진을 만화 주인공 얼굴처럼 바꿔요.", scene: "거리 · 자연 사진을 애니메이션 영화의 배경 그림처럼 바꿔요." };
+  const HELP = { face: "얼굴이 크게 나온 사진에 적합합니다.", scene: "거리나 자연을 찍은 사진에 적합합니다." };
   const $ = AI.$;
   $("#picker").innerHTML = AI.pickerHTML();
   const err = AI.errorBox($("#err"));
@@ -99,7 +99,7 @@
       show();
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
 
@@ -164,12 +164,12 @@
   AI.setupPicker({
     drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1280,
     samples: [
-      { src: "assets/samples/cartoon/fan.jpg", label: "응원하는 사람", style: "face" },
-      { src: "assets/samples/cartoon/kids.jpg", label: "아이들", style: "face" },
-      { src: "assets/samples/cartoon/lake.jpg", label: "호수와 산", style: "scene" },
+      { src: "assets/samples/cartoon/woman.jpg", label: "웃는 얼굴", style: "face" },
+      { src: "assets/samples/cartoon/man.jpg", label: "정면 얼굴", style: "face" },
       { src: "assets/samples/cartoon/venice.jpg", label: "베네치아 운하", style: "scene" },
+      { src: "assets/samples/cartoon/village.jpg", label: "부라노 마을", style: "scene" },
     ],
-    onImage: async (c, info) => { src = c; if (info && info.style) setStyle(info.style); await run(); },
+    onImage: async (c, info) => { src = c; AI.toStage(); if (info && info.style) setStyle(info.style); await run(); },
     onError: (m) => err.show(m),
   });
 })();

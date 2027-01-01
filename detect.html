@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>사물 찾기</title>
+<title>사물 찾기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
@@ -31,36 +31,37 @@
         <input type="range" id="blur" min="0" max="10" step="1" value="0">
       </div>
     </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">YOLO11n</div>
-      <span class="field">컴퓨터 비전 · 객체 검출</span>
-      <ul>
-        <li>사진을 <b>한 번만 보고</b> 물체의 위치(상자)와 종류를 동시에 찾아요. YOLO는 "You Only Look Once"의 줄임말이에요.</li>
-        <li><b>COCO</b>라는 사진 모음 약 12만 장으로 미리 학습했어요. 그래서 사람, 자동차, 개, 컵 등 <b>80종류</b>만 알아요.</li>
-        <li><b>신뢰도</b>는 AI가 얼마나 확신하는지예요. 기준값보다 낮은 것은 화면에 표시하지 않아요.</li>
-        <li>만든 곳: Ultralytics (2024)</li>
-      </ul>
-    </section>
   </aside>
 
   <section class="main">
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
       <div class="status" id="status"></div>
-      <div class="empty" id="empty">예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <canvas class="view" id="view" hidden></canvas>
     </div>
     <div class="card" id="listPanel" hidden>
-      <h3>찾은 물체</h3>
-      <table class="list"><thead><tr><th>번호</th><th>물체</th><th>신뢰도</th><th>상자 크기</th></tr></thead><tbody id="list"></tbody></table>
-      <p class="small" style="margin:10px 0 0">AI는 사람, 자동차, 개, 컵, 의자 등 80종류만 알아요. 상자 크기는 픽셀(가로 × 세로) 단위예요.</p>
+      <h3>찾은 사물 <span class="small" style="font-weight:400" id="listSub"></span></h3>
+      <table class="list"><thead><tr><th>번호</th><th>사물</th><th>신뢰도</th><th>상자 크기</th></tr></thead><tbody id="list"></tbody></table>
+      <p class="small" style="margin:10px 0 0">찾을 수 있는 사물은 사람, 자동차, 개, 컵, 의자 등 80종류입니다. 상자 크기는 픽셀 단위(가로 × 세로)입니다.</p>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">객체 검출</div><span class="field">컴퓨터 비전</span></div>
+      <ul>
+        <li>사진에 있는 사물의 <b>위치와 종류</b>를 함께 찾는 기술. 위치는 상자로 표시.</li>
+        <li><b>YOLO</b> : 사진을 한 번만 보고 모든 사물을 동시에 찾는 방법. You Only Look Once의 줄임말이며, 속도가 빨라 CCTV와 자율주행에 사용.</li>
+        <li>사진 약 12만 장(COCO)으로 학습하여 <b>80종류</b>를 찾을 수 있음. 학습하지 않은 사물은 찾지 못함.</li>
+        <li><b>신뢰도</b> : AI가 결과를 확신하는 정도. 기준값보다 낮은 사물은 표시하지 않음.</li>
+        <li>의료에서는 X-ray의 골절이나 CT의 작은 혹을 찾을 때 사용.</li>
+        <li>모델 : YOLO11n (Ultralytics, 2024)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script src="assets/js/labels-ko.js"></script>
 <script src="assets/js/yolo.js"></script>
 <script>
@@ -87,7 +88,7 @@
     err.hide();
     try {
       const m = await getModel();
-      loader.show("물체를 찾는 중");
+      loader.show("사물을 찾는 중");
       await AI.nextFrame();
       adjusted = adjust(src);
       result = await YOLO.detect(m, adjusted, { size: 640 });
@@ -95,7 +96,7 @@
       draw();
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
 
@@ -109,23 +110,24 @@
     $("#empty").hidden = true; view.hidden = false;
     const counts = {};
     dets.forEach((d) => (counts[COCO_KO[d.cls]] = (counts[COCO_KO[d.cls]] || 0) + 1));
-    $("#status").innerHTML = `<span class="pill accent">찾은 물체 ${dets.length}개</span>` +
+    $("#status").innerHTML = `<span class="pill accent">찾은 사물 ${dets.length}개</span>` +
       Object.entries(counts).map(([k, v]) => `<span class="pill">${k} ${v}</span>`).join("");
     $("#listPanel").hidden = false;
-    $("#list").innerHTML = dets.map((d, i) =>
+    $("#listSub").textContent = dets.length > 10 ? "신뢰도가 높은 10개" : "";
+    $("#list").innerHTML = dets.slice(0, 10).map((d, i) =>
       `<tr><td>${i + 1}</td><td><span style="color:${AI.color(d.cls)}">●</span> ${COCO_KO[d.cls]} <span class="small">${COCO_EN[d.cls]}</span></td><td>${AI.pct(d.score)}</td><td>${Math.round(d.x2 - d.x1)} × ${Math.round(d.y2 - d.y1)}</td></tr>`
-    ).join("") || `<tr><td colspan="4" class="small">찾은 물체가 없어요. 신뢰도 기준값을 낮춰 보세요.</td></tr>`;
+    ).join("") || `<tr><td colspan="4" class="small">찾은 사물이 없습니다. 신뢰도 기준값을 낮추면 더 많은 사물이 표시됩니다.</td></tr>`;
   }
 
   AI.setupPicker({
     drop: $("#drop"), samplesEl: $("#samples"), maxSide: 1280,
     samples: [
-      { src: "assets/samples/detect/street.jpg", label: "도시 거리" },
-      { src: "assets/samples/detect/plaza.jpg", label: "광장" },
-      { src: "assets/samples/detect/kitchen.jpg", label: "부엌" },
-      { src: "assets/samples/detect/beach.jpg", label: "해변의 연" },
+      { src: "assets/samples/detect/city.jpg", label: "횡단보도" },
+      { src: "assets/samples/detect/table.jpg", label: "식탁" },
+      { src: "assets/samples/detect/living.jpg", label: "거실" },
+      { src: "assets/samples/detect/zebra.jpg", label: "얼룩말" },
     ],
-    onImage: async (c) => { src = c; await run(); },
+    onImage: async (c) => { src = c; AI.toStage(); await run(); },
     onError: (m) => err.show(m),
   });
 

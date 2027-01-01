@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>흐린 사진 선명하게</title>
+<title>흐린 사진을 선명하게 바꾸기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 <style>
   .step { display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--accent); color: #fff; font-size: 12.5px; margin-right: 7px; vertical-align: 1px; }
@@ -12,39 +12,28 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>흐린 사진 선명하게</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>흐린 사진을 선명하게 바꾸기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
-      <h2><span class="step">1</span>사진 고르기</h2>
+      <h2><span class="step">1</span>사진 선택</h2>
       <div id="picker"></div>
-      <p class="small" style="margin:8px 0 0">예제 사진은 원래부터 작고 흐린 사진이에요.</p>
+      <p class="small" style="margin:8px 0 0">예제 사진은 원래 작고 흐린 사진입니다.</p>
     </section>
     <section>
-      <h2><span class="step">2</span>일부러 흐리게 만들기 <span class="opt">(선택)</span></h2>
+      <h2><span class="step">2</span>흐리게 만들기 <span class="opt">(선택)</span></h2>
       <div class="tabs" id="blurSel">
         <button class="on" data-k="0" type="button">그대로</button>
         <button data-k="1" type="button">조금 흐리게</button>
         <button data-k="2" type="button">많이 흐리게</button>
       </div>
-      <p class="small" style="margin:8px 0 0">내 사진이 이미 선명하다면, 작게 줄이고 화질을 떨어뜨려 일부러 흐린 사진을 만들어요.</p>
+      <p class="small" style="margin:8px 0 0">선명한 사진을 넣었을 때 사용합니다. 크기와 화질을 낮추어 흐린 사진으로 바꿉니다.</p>
     </section>
     <section>
-      <h2><span class="step">3</span>AI로 선명하게 만들기</h2>
+      <h2><span class="step">3</span>선명하게 만들기</h2>
       <button class="btn block" id="go" type="button" disabled>AI 적용하기</button>
-      <p class="small" style="margin:8px 0 0">AI가 가로 · 세로를 4배로 키우면서 흐린 부분을 선명하게 다시 그려요.</p>
-    </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">Real-ESRGAN</div>
-      <span class="field">생성 AI · 초해상도</span>
-      <ul>
-        <li>선명한 사진을 일부러 <b>작게 · 흐리게 · 깨지게</b> 만든 뒤, 원래 선명한 사진으로 되돌리도록 학습했어요.</li>
-        <li><b>그냥 확대</b>는 주변 픽셀 색을 섞어서 빈칸을 채우기 때문에 뿌옇게 돼요.</li>
-        <li><b>AI 확대</b>는 학습한 경험으로 선과 무늬를 새로 그려 넣어요. 그래서 원래 없던 무늬가 생기기도 해요.</li>
-        <li>만든 곳: Tencent ARC (2021)</li>
-      </ul>
+      <p class="small" style="margin:8px 0 0">가로와 세로를 각각 4배로 확대하면서 흐린 부분을 선명하게 보정합니다.</p>
     </section>
   </aside>
 
@@ -52,21 +41,32 @@
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
       <div class="status" id="status"></div>
-      <div class="empty" id="empty">왼쪽에서 예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <div id="pre" hidden>
         <canvas class="view" id="preView"></canvas>
         <p class="small" style="text-align:center;margin:10px 0 0" id="preInfo"></p>
       </div>
       <div id="out" hidden>
         <div id="cmp"></div>
-        <p class="small" style="text-align:center;margin:10px 0 0">가운데 막대를 좌우로 끌어서 비교해 보세요.</p>
+        <div class="row" style="margin-top:12px;justify-content:space-between"><span class="small hint">가운데 막대를 움직여 비교할 수 있습니다.</span><button class="btn ghost" id="save" type="button">결과 저장</button></div>
       </div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">초해상도</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>작고 흐린 사진을 <b>크고 선명한 사진</b>으로 바꾸는 기술.</li>
+        <li><b>일반 확대</b> : 주변 픽셀의 색을 섞어 빈칸을 채우는 방식. 확대할수록 흐려짐.</li>
+        <li><b>AI 확대</b> : 선명한 사진을 일부러 흐리게 만든 뒤 되돌리는 과정으로 학습하여, 선과 무늬를 새로 그리는 방식.</li>
+        <li>원래 없던 무늬가 생기기도 함. 의료에서는 MRI의 촬영 시간을 줄이는 데 비슷한 기술을 사용하며, <b>없던 모양이 생기지 않았는지</b> 확인하는 과정이 중요함.</li>
+        <li>모델 : Real-ESRGAN (Tencent ARC, 2021)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script>
 (async function () {
   const MODEL = "models/realesr-general-x4v3.onnx"; // Real-ESRGAN (general x4v3)
@@ -124,7 +124,7 @@
     if (BLUR[blur]) small = await jpeg(fit(src, BLUR[blur].side), BLUR[blur].q);
     // 화면에 보이는 크기는 '그대로'일 때와 같게 (흐리게 만들어도 크기는 그대로, 흐려진 것만 보이게)
     const base = fit(src, MAX);
-    plain = resize(small, base.width * 4, base.height * 4); // 그냥 확대
+    plain = resize(small, base.width * 4, base.height * 4); // 일반 확대
     aiOut = null;
     const v = $("#preView");
     v.width = plain.width; v.height = plain.height;
@@ -132,8 +132,8 @@
     $("#empty").hidden = true; $("#out").hidden = true; $("#pre").hidden = false;
     const avail = $("#pre").clientWidth || 800, vh = window.innerHeight * 0.68;
     v.style.width = Math.min(avail, plain.width * (vh / plain.height)) + "px";
-    $("#preInfo").innerHTML = `AI에 넣을 사진이에요 (${small.width}×${small.height}).` +
-      (shrunk && !BLUR[blur] ? " 사진이 커서 긴 쪽을 " + MAX + "px로 줄였어요." : "") + "<br>왼쪽 <b>3</b>번 버튼을 누르세요.";
+    $("#preInfo").innerHTML = `AI에 입력할 사진 (${small.width}×${small.height})` +
+      (shrunk && !BLUR[blur] ? ". 사진이 커서 긴 쪽을 " + MAX + "px로 줄였습니다." : "") + "<br><b>AI 적용하기</b> 버튼을 누르면 결과가 나옵니다.";
     $("#status").innerHTML = `<span class="pill">${small.width}×${small.height}</span>`;
     $("#go").disabled = false;
   }
@@ -144,7 +144,7 @@
     err.hide();
     try {
       const m = await getModel();
-      loader.show("AI가 사진을 선명하게 만드는 중", `${small.width}×${small.height} → ${small.width * 4}×${small.height * 4}`);
+      loader.show("선명하게 보정하는 중", `${small.width}×${small.height} → ${small.width * 4}×${small.height * 4}`);
       await AI.nextFrame(); await AI.sleep(30);
       const t0 = performance.now();
       aiOut = await esrgan(m, small);
@@ -155,24 +155,25 @@
       $("#status").innerHTML = `<span class="pill accent">${small.width}×${small.height} → ${aiOut.width}×${aiOut.height}</span><span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
-  const show = () => aiOut && cmp.set(plain, aiOut.width === plain.width ? aiOut : resize(aiOut, plain.width, plain.height), "그냥 확대", "AI 적용");
+  const show = () => aiOut && cmp.set(plain, aiOut.width === plain.width ? aiOut : resize(aiOut, plain.width, plain.height), "일반 확대", "AI 적용");
   AI.$$("#blurSel button").forEach((b) => b.addEventListener("click", () => {
     AI.$$("#blurSel button").forEach((x) => x.classList.toggle("on", x === b));
     blur = +b.dataset.k; prepare();
   }));
-  $("#go").addEventListener("click", run);
+  $("#go").addEventListener("click", () => { AI.toStage(); run(); });
+  $("#save").addEventListener("click", () => aiOut && AI.download(aiOut, "AI_선명한_사진.png"));
   window.addEventListener("resize", show);
 
   AI.setupPicker({
     drop: $("#drop"), samplesEl: $("#samples"), maxSide: 2000,
     samples: [
-      { src: "assets/samples/upscale/baboon.png", label: "맨드릴 (123×120)" },
-      { src: "assets/samples/upscale/comic.png", label: "만화 그림 (60×90)" },
-      { src: "assets/samples/upscale/tower.png", label: "벽돌 건물 (168×240)" },
-      { src: "assets/samples/upscale/cat_cartoon.png", label: "고양이 캐릭터 (179×179)" },
+      { src: "assets/samples/upscale/owl.jpg", label: "부엉이" },
+      { src: "assets/samples/upscale/houses.jpg", label: "마을" },
+      { src: "assets/samples/upscale/butterfly.jpg", label: "나비" },
+      { src: "assets/samples/upscale/tiger.jpg", label: "호랑이" },
     ],
     onImage: async (c) => { src = c; await prepare(); },
     onError: (m) => err.show(m),

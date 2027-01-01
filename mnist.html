@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>손글씨 숫자 AI 학습시키기</title>
+<title>손글씨 인식 모델 학습시키기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 <style>
   .grid3 { display: grid; grid-template-columns: repeat(10, 1fr); gap: 6px; }
@@ -26,13 +26,13 @@
 </style>
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>손글씨 숫자 AI 학습시키기</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>손글씨 인식 모델 학습시키기</h1></header>
 
 <main class="page">
   <aside class="side">
     <section>
       <h2>학습 조건</h2>
-      <div class="sub2" style="margin-top:0">학습에 쓸 사진 수</div>
+      <div class="sub2" style="margin-top:0">학습에 사용할 사진 수</div>
       <div class="tabs" id="nOpt">
         <button data-v="1000" type="button">1,000장</button>
         <button data-v="5000" type="button">5,000장</button>
@@ -42,20 +42,8 @@
         <label>반복 횟수 <b id="epVal">5회</b></label>
         <input type="range" id="ep" min="1" max="10" step="1" value="5">
       </div>
-      <button class="btn block" id="train" type="button" style="margin-top:16px" disabled>학습 시작</button>
+      <button class="btn block" id="train" type="button" style="margin-top:16px" disabled>학습하기</button>
       <p class="small" id="dataMsg" style="margin:8px 0 0">손글씨 사진 불러오는 중...</p>
-    </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">직접 만드는 신경망</div>
-      <span class="field">딥러닝 · 이미지 분류</span>
-      <ul>
-        <li><b>MNIST</b>: 사람이 쓴 숫자 0~9를 28×28 크기로 모은 사진이에요. 여기서는 학습용 1만 장, 확인용 2천 장을 써요.</li>
-        <li><b>신경망</b>: 784개 점(28×28) → 중간 128개 → 숫자 10개 순서로 계산해요.</li>
-        <li><b>반복 횟수</b>: 같은 사진들을 몇 번 반복해서 보며 공부할지예요. 많이 볼수록 정확해지다가 어느 순간 멈춰요.</li>
-        <li><b>확인용 정확도</b>: 학습에 쓰지 않은 사진으로 본 시험 점수예요.</li>
-        <li>학습은 이 컴퓨터의 브라우저 안(TensorFlow.js)에서 바로 이루어져요.</li>
-      </ul>
     </section>
   </aside>
 
@@ -73,30 +61,40 @@
     </div>
 
     <div class="card" id="wrongPanel" hidden>
-      <h3>AI가 틀린 문제 <span class="small" style="font-weight:400" id="wrongInfo"></span></h3>
+      <h3>틀린 사진 <span class="small" style="font-weight:400" id="wrongInfo"></span></h3>
       <div class="grid3" id="wrong"></div>
-      <p class="small" style="margin:10px 0 0">빨간 숫자가 AI의 답, 괄호 안이 정답이에요.</p>
+      <p class="small" style="margin:10px 0 0">빨간 숫자는 AI의 예측, 괄호 안은 정답입니다.</p>
     </div>
     <div class="card">
-      <h3>숫자 써 보기</h3>
+      <h3>직접 쓴 숫자로 시험하기</h3>
       <div class="pad-wrap">
         <div>
           <canvas id="pad" width="280" height="280"></canvas>
           <button class="btn ghost" id="clear" type="button" style="margin-top:10px">지우기</button>
         </div>
         <div>
-          <div style="margin-bottom:12px"><div class="small">AI의 대답</div><div class="big" id="guess">?</div></div>
+          <div style="margin-bottom:12px"><div class="small">AI의 예측</div><div class="big" id="guess">?</div></div>
           <div class="bars digits" id="probs"></div>
-          <p class="small" id="padMsg">먼저 '학습 시작'을 눌러 주세요.</p>
+          <p class="small" id="padMsg">학습을 마치면 예측 결과가 표시됩니다.</p>
         </div>
       </div>
     </div>
-
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">신경망</div><span class="field">딥러닝</span></div>
+      <ul>
+        <li><b>신경망의 구조</b> : 사진의 픽셀 784개(28×28)를 입력으로 받아 중간의 128개를 거쳐 숫자 0~9의 확률을 계산.</li>
+        <li><b>학습</b> : 예측이 정답과 가까워지도록 신경망 안의 숫자를 조금씩 고치는 과정. 반복 횟수를 늘릴수록 정확해지다가 어느 순간부터 거의 달라지지 않음.</li>
+        <li><b>검증용 정확도</b> : 학습에 사용하지 않은 사진으로 계산한 정확도. 처음 보는 사진도 잘 맞히는지 확인하는 기준임.</li>
+        <li>우편번호나 서류의 숫자를 자동으로 읽을 때 사용하는 기술의 기초.</li>
+        <li>자료 : MNIST 손글씨 사진. 학습용 1만 장, 검증용 2천 장</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/tfjs/tf.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script>
 (async function () {
   const $ = AI.$;
@@ -119,12 +117,12 @@
         X[k * 784 + y * 28 + x] = px[((r * 28 + y) * img.width + c * 28 + x) * 4] / 255;
     }
     Y = lab;
-    $("#dataMsg").textContent = `학습용 ${N_TRAIN_MAX.toLocaleString()}장 · 확인용 ${N_TEST.toLocaleString()}장`;
+    $("#dataMsg").textContent = `학습용 ${N_TRAIN_MAX.toLocaleString()}장 · 검증용 ${N_TEST.toLocaleString()}장`;
     $("#train").disabled = false;
     showSamples(0);
   } catch (e) {
     console.error(e);
-    err.show("손글씨 사진을 불러오지 못했어요: " + (e.message || e));
+    err.show("손글씨 사진을 불러오지 못했습니다: " + (e.message || e));
   }
 
   function digitCanvas(k) {
@@ -197,7 +195,7 @@
     line(hist.test, "#ee6b55");
     g.font = `800 13px ${AI.fontFamily}`;
     g.fillStyle = "#b9b3a8"; g.fillText("● 학습용 정확도", W - 250, T + 10);
-    g.fillStyle = "#ee6b55"; g.fillText("● 확인용 정확도", W - 130, T + 10);
+    g.fillStyle = "#ee6b55"; g.fillText("● 검증용 정확도", W - 130, T + 10);
   }
   drawChart({ train: [], test: [] }, 5);
 
@@ -228,7 +226,7 @@
             hist.train.push(logs.acc * 100);
             hist.test.push(logs.val_acc * 100);
             drawChart(hist, epochs);
-            $("#status").innerHTML = `<span class="pill accent">학습 중... ${ep + 1} / ${epochs}회</span><span class="pill">확인용 정확도 ${(logs.val_acc * 100).toFixed(1)}%</span>`;
+            $("#status").innerHTML = `<span class="pill accent">학습 중... ${ep + 1} / ${epochs}회</span><span class="pill">검증용 정확도 ${(logs.val_acc * 100).toFixed(1)}%</span>`;
             await AI.nextFrame();
           },
         },
@@ -239,7 +237,7 @@
       const wrong = [];
       for (let i = 0; i < N_TEST; i++) if (pred[i] !== Y[N_TRAIN_MAX + i]) wrong.push([N_TRAIN_MAX + i, pred[i]]);
       const acc = hist.test[hist.test.length - 1];
-      $("#status").innerHTML = `<span class="pill accent">확인용 정확도 ${acc.toFixed(1)}%</span><span class="pill">${N_TEST.toLocaleString()}장 중 ${wrong.length}장 틀림</span><span class="pill">${sec.toFixed(1)}초</span>`;
+      $("#status").innerHTML = `<span class="pill accent">검증용 정확도 ${acc.toFixed(1)}%</span><span class="pill">${N_TEST.toLocaleString()}장 중 ${wrong.length}장 틀림</span><span class="pill">${sec.toFixed(1)}초</span>`;
       const wb = $("#wrong"); wb.innerHTML = "";
       wrong.slice(0, 10).forEach(([k, p]) => {
         const f = document.createElement("figure");
@@ -247,14 +245,14 @@
         const cap = document.createElement("figcaption"); cap.className = "bad"; cap.textContent = `${p} (${Y[k]})`;
         f.appendChild(cap); wb.appendChild(f);
       });
-      $("#wrongInfo").textContent = `확인용 ${N_TEST.toLocaleString()}장 중 ${wrong.length}장 (그중 10장)`;
+      $("#wrongInfo").textContent = `검증용 ${N_TEST.toLocaleString()}장 중 ${wrong.length}장 (그중 10장)`;
       $("#wrongPanel").hidden = false;
       tf.dispose([xs, ys, xt, yt]);
-      $("#padMsg").textContent = "왼쪽 칸에 마우스로 숫자를 크게 써 보세요.";
+      $("#padMsg").textContent = "흰 칸에 마우스나 손가락으로 숫자를 크게 쓰세요.";
       predictPad();
     } catch (e) {
       console.error(e);
-      err.show("학습 중 문제가 생겼어요: " + (e.message || e));
+      err.show("학습 중 오류가 발생했습니다: " + (e.message || e));
     } finally {
       training = false;
       $("#train").disabled = false;

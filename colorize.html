@@ -3,11 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>흑백 사진을 컬러로</title>
+<title>흑백 사진을 컬러로 바꾸기 · AI와 컴퓨터 비전 실습</title>
 <link rel="stylesheet" href="assets/css/style.css">
 </head>
 <body>
-<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>흑백 사진을 컬러로</h1></header>
+<header class="top"><a class="back" href="index.html" title="처음으로">←</a><h1>흑백 사진을 컬러로 바꾸기</h1></header>
 
 <main class="page">
   <aside class="side">
@@ -18,21 +18,14 @@
     <section>
       <h2>조절</h2>
       <div class="ctrl">
-        <label>색 진하기 <b id="satVal">1.0배</b></label>
+        <label>색의 진하기 <b id="satVal">1.0배</b></label>
         <input type="range" id="sat" min="0" max="2" step="0.1" value="1">
         <div class="ends"><span>흑백</span><span>진하게</span></div>
       </div>
-    </section>
-    <section class="about">
-      <h2>이 기술은</h2>
-      <div class="name">DeOldify</div>
-      <span class="field">생성 AI · 흑백 사진 컬러화</span>
-      <ul>
-        <li>컬러 사진을 일부러 흑백으로 만든 뒤, <b>원래 색을 맞히도록</b> 수많은 사진(ImageNet 약 100만 장)으로 학습했어요.</li>
-        <li>AI는 사진의 <b>밝기와 모양</b>만 보고 색을 상상해서 칠해요.</li>
-        <li>하늘 · 나무 · 피부처럼 색이 거의 정해진 것은 잘 맞히지만, 옷이나 자동차처럼 색이 여러 가지인 물체는 실제와 다를 수 있어요.</li>
-        <li>만든 사람: Jason Antic (2018)</li>
-      </ul>
+      <div class="ctrl" id="leftBox" hidden>
+        <label>왼쪽에 표시할 사진</label>
+        <div class="tabs" id="leftSel" style="margin-top:6px"><button class="on" data-k="gray" type="button">흑백</button><button data-k="orig" type="button">원래 색</button></div>
+      </div>
     </section>
   </aside>
 
@@ -40,29 +33,36 @@
     <div class="error" id="err"></div>
     <div class="stage" id="stage">
       <div class="status" id="status"></div>
-      <div class="empty" id="empty">예제 사진을 눌러 시작하세요</div>
+      <div class="empty" id="empty">예제 사진을 선택하거나 사진을 넣으세요</div>
       <div id="out" hidden>
         <div id="cmp"></div>
         <div class="row" style="margin-top:12px;justify-content:space-between">
-          <div class="tabs" id="leftSel">
-            <button class="on" data-k="gray" type="button">흑백</button>
-            <button data-k="orig" type="button">원래 색</button>
-          </div>
+          <span class="small hint">가운데 막대를 움직여 비교할 수 있습니다.</span>
           <button class="btn ghost" id="save" type="button">결과 저장</button>
         </div>
       </div>
     </div>
+    <section class="card about">
+      <div><h2>기술 설명</h2><div class="name">흑백 사진 컬러화</div><span class="field">생성 AI</span></div>
+      <ul>
+        <li>사진의 <b>밝기와 모양</b>을 보고 어울리는 색을 예측하여 칠하는 기술.</li>
+        <li>컬러 사진을 흑백으로 바꾼 뒤 <b>원래 색을 맞히는</b> 과정을 되풀이하며 학습.</li>
+        <li>하늘, 나무, 피부처럼 색이 거의 정해진 대상은 잘 맞힘. 옷이나 자동차처럼 색이 다양한 대상은 <b>실제 색과 다를 수 있음</b>.</li>
+        <li>모델 : DeOldify (Jason Antic, 2018)</li>
+      </ul>
+    </section>
   </section>
 </main>
 
 <script src="lib/ort/ort.wasm.min.js"></script>
 <script src="assets/js/common.js"></script>
+<script src="assets/js/page.js"></script>
 <script>
 (async function () {
   // DeOldify (artistic) : 흑백 사진 → 색 예측. 64MB 를 11MB 조각 6개로 나눠 둠 (GitHub 웹 업로드 제한)
   const MODEL = [0, 1, 2, 3, 4, 5].map((i) => "models/colorize/deoldify.part" + i);
   const $ = AI.$;
-  $("#picker").innerHTML = AI.pickerHTML(` <a href="https://www.pexels.com/ko-kr/search/black%20and%20white/" target="_blank" rel="noopener">흑백 사진</a>`);
+  $("#picker").innerHTML = AI.pickerHTML();
   const err = AI.errorBox($("#err"));
   const loader = AI.loader($("#stage"));
   const cmp = AI.compare($("#cmp"));
@@ -120,7 +120,7 @@
       sg.drawImage(gray, 0, 0, S, S);
       const sp = sg.getImageData(0, 0, S, S).data, x = new Float32Array(3 * S * S);
       for (let i = 0; i < S * S; i++) x[i] = x[S * S + i] = x[2 * S * S + i] = sp[i * 4];
-      loader.show("AI가 색을 칠하는 중", `${S}×${S}`);
+      loader.show("색을 예측하는 중", `${S}×${S}`);
       await AI.nextFrame(); await AI.sleep(30);
       const t0 = performance.now();
       const feeds = {}; feeds[m.inputNames[0]] = new ort.Tensor("float32", x, [1, 3, S, S]);
@@ -142,14 +142,14 @@
       for (let i = 0; i < n; i++) { const lab = rgb2lab(bp[i * 4], bp[i * 4 + 1], bp[i * 4 + 2]); A[i] = lab[1]; B[i] = lab[2]; }
       loader.hide();
       compose();
-      $("#leftSel").hidden = !isColor;
+      $("#leftBox").hidden = !isColor;
       if (!isColor) left = "gray";
-      $("#status").innerHTML = `<span class="pill accent">${isColor ? "컬러 사진 → 흑백 → AI 색칠" : "흑백 사진 → AI 색칠"}</span><span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
+      $("#status").innerHTML = `<span class="pill accent">${isColor ? "컬러 사진을 흑백으로 바꾼 뒤 채색" : "흑백 사진 채색"}</span><span class="pill">${(ms / 1000).toFixed(1)}초</span>`;
       $("#empty").hidden = true; $("#out").hidden = false;
       show();
     } catch (e) {
       console.error(e); loader.hide();
-      err.show("실행 중 문제가 생겼어요: " + (e.message || e));
+      err.show("실행 중 오류가 발생했습니다: " + (e.message || e));
     }
   }
 
@@ -164,7 +164,7 @@
     }
     g.putImageData(im, 0, 0);
   }
-  const show = () => out && cmp.set(left === "orig" ? src : gray, out, left === "orig" ? "원래 색" : "흑백", "AI 색칠");
+  const show = () => out && cmp.set(left === "orig" ? src : gray, out, left === "orig" ? "원래 색" : "흑백", "AI 채색");
 
   AI.$$("#leftSel button").forEach((b) => b.addEventListener("click", () => {
     AI.$$("#leftSel button").forEach((x) => x.classList.toggle("on", x === b));
@@ -183,6 +183,7 @@
       { src: "assets/samples/colorize/friends1919.jpg", label: "헬렌 켈러와 찰리 채플린 (1919년)" },
     ],
     onImage: async (c) => {
+      AI.toStage();
       src = c; left = "gray";
       AI.$$("#leftSel button").forEach((x) => x.classList.toggle("on", x.dataset.k === "gray"));
       await run();
